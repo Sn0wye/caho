@@ -3,6 +3,7 @@ import { AxiosError } from 'axios';
 import { JoinRoomPrompt } from '@/components/game/join/join-room-prompt';
 import { api } from '@/utils/server/api';
 import { getUser } from '@/auth/server';
+import { ROOM_CODE_PATTERN } from '@/constants/room';
 import { GameContextProvider } from '@/hooks/game';
 import type {
   RoomPlayer,
@@ -50,7 +51,9 @@ const getRound = async (roomCode: string) => {
 export default async function GamePage({ params }: GamePageProps) {
   const roomCode = (await params).roomCode.toUpperCase();
 
-  if (roomCode.length !== 6) {
+  // The code goes into backend paths sent with the player's session, so only
+  // a real code (the join form's six letters or digits) gets that far.
+  if (!ROOM_CODE_PATTERN.test(roomCode)) {
     notFound();
   }
 

@@ -5,7 +5,11 @@ import 'server-only';
 
 export const api = axios.create({
   baseURL: env.NEXT_PUBLIC_BACKEND_URL,
-  withCredentials: true
+  withCredentials: true,
+  // Every request carries the player's session and the proxy secret, and a
+  // redirect would replay those headers to wherever it points. The backend
+  // never redirects its JSON API, so refuse to follow one.
+  maxRedirects: 0
 });
 
 // Server-side requests have no browser cookie jar, so forward the session as a

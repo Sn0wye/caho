@@ -6,24 +6,20 @@ import type { User } from '@/schemas';
 type Props = {
   children?: ReactNode;
   user: User | null;
-  sessionCookie: string | null;
 };
 
 type AuthContextType = {
   user: User | null;
   isAuthenticated: boolean;
-  sessionCookie: string | null;
 };
 
 const AuthContext = createContext({} as AuthContextType);
 
 // Read straight from props (not useState) so router.refresh() after a profile
 // update reaches every consumer.
-export function AuthClientProvider({ user, sessionCookie, children }: Props) {
+export function AuthClientProvider({ user, children }: Props) {
   return (
-    <AuthContext.Provider
-      value={{ user, isAuthenticated: !!user, sessionCookie }}
-    >
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );
