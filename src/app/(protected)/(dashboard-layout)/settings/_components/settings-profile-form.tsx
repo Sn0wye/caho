@@ -22,13 +22,18 @@ import { toast } from '@/components/ui/use-toast';
 import { api } from '@/utils/api';
 import { getApiErrorMessage } from '@/utils/game-api';
 import { useAuth } from '@/auth/client';
+import { isAllowedAvatarUrl } from '@/constants/avatar-hosts.mjs';
 import type { UpdateProfileRequest, UpdateProfileResponse } from '@/contracts';
 
 // Inputs always hold strings; empty ones become null on submit.
 const profileFormSchema = z.object({
   avatarUrl: z.union([
     z.literal(''),
-    z.string().trim().url('Informe uma URL válida.')
+    z
+      .string()
+      .trim()
+      .url('Informe uma URL válida.')
+      .refine(isAllowedAvatarUrl, 'Use um avatar do GitHub ou do Google.')
   ]),
   email: z.union([
     z.literal(''),

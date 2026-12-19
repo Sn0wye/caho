@@ -6,16 +6,13 @@ import type { User } from '@/schemas';
 import 'server-only';
 import { AuthClientProvider } from './client';
 
+// Only the user reaches the client. The session cookie is httpOnly and the
+// browser sends it to the backend on its own; passing its value as a prop
+// would serialize it into every page's RSC payload, readable by any script.
 export async function AuthServerProvider({ children }: PropsWithChildren) {
   const user = await getUser();
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get('auth_session')?.value || null;
 
-  return (
-    <AuthClientProvider user={user} sessionCookie={sessionCookie}>
-      {children}
-    </AuthClientProvider>
-  );
+  return <AuthClientProvider user={user}>{children}</AuthClientProvider>;
 }
 
 export const getUser = cache(async (): Promise<User | null> => {
