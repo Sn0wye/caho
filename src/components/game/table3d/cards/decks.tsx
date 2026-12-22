@@ -2,12 +2,8 @@
 
 import { useEffect, useMemo } from 'react';
 import { deckSpot, flatPose } from '../space';
-import {
-  acquireFace,
-  backMaterial,
-  deckSideMaterial,
-  releaseFace
-} from './art';
+import { shadows } from '../store';
+import { backMaterial, deckSideMaterial } from './art';
 import { makeDeckGeometry } from './geometry';
 import { DECK_DEPTH, fromCardPose, makeTarget } from './poses';
 
@@ -38,16 +34,12 @@ function Deck({
 }) {
   const depth = DECK_DEPTH[deck];
   const geometry = useMemo(() => makeDeckGeometry(depth), [depth]);
+  // The bottom face never shows: it lies on the felt.
   const materials = useMemo(
-    () => [
-      acquireFace({ kind: deck === 'white' ? 'white-blank' : 'black-blank' }),
-      backMaterial(deck),
-      deckSideMaterial(deck)
-    ],
+    () => [backMaterial(deck), backMaterial(deck), deckSideMaterial(deck)],
     [deck]
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => releaseFace(materials[0]), [materials]);
 
   const target = useMemo(() => {
     const { point, yaw } = deckSpot(deck, seatCount);
@@ -58,6 +50,8 @@ function Deck({
       flatPose(point, yaw + skew, { faceDown: true, height: depth / 2 })
     );
   }, [deck, seatCount, depth]);
+
+  useEffect(() => shadows.invalidate(), [target]);
 
   return (
     <mesh

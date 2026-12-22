@@ -10,9 +10,10 @@ import { CursorBroadcast } from './cursor-broadcast';
 import { Cursors3D } from './cursors-3d';
 import { Gavel } from './gavel';
 import { Pawn, type PawnRole } from './pawn';
+import { PawnShadows } from './pawn-shadows';
 
 // How long a leaving pawn takes to pop away before it unmounts.
-const LEAVE_MS = 600;
+const LEAVE_MS = 400;
 
 type RoleContext = {
   stage: Stage;
@@ -117,7 +118,7 @@ export default function Players3D() {
             role={roleFor(seat.player, context)}
             dropDelay={
               initialOrder.has(seat.player.id)
-                ? 0.25 + (initialOrder.get(seat.player.id) ?? 0) * 0.16
+                ? 0.1 + (initialOrder.get(seat.player.id) ?? 0) * 0.07
                 : 0
             }
             isLeaving={false}
@@ -134,6 +135,7 @@ export default function Players3D() {
           focus={null}
         />
       ))}
+      <PawnShadows />
       <Gavel seat={judgeSeat} />
       <Cursors3D seats={seats} />
       <CursorBroadcast />

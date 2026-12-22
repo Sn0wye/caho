@@ -4,17 +4,17 @@ import {
   Quaternion,
   Vector3,
   type Camera,
+  type Material,
   type Mesh,
-  type MeshBasicMaterial,
-  type MeshStandardMaterial
+  type MeshBasicMaterial
 } from 'three';
 import type { WhiteCard } from '@/schemas';
-import type { CardKind, FaceSpec } from './art';
+import { faceKey, type CardFace, type CardKind, type FaceSpec } from './art';
 import { makeTarget, type Target } from './poses';
 
 // One physical card. It never teleports: each frame it chases the target of
 // its active step, flying in an arc on real trips and springing on small
-// moves (hover, a Hand closing up, the hero's bob).
+// moves (hover, a Hand closing up).
 
 export type FrameContext = {
   now: number;
@@ -28,8 +28,8 @@ export type FrameContext = {
   chosenAnswer: number | null;
   // Other Players' Hand slot under their cursor, by Player id.
   heldLift: Map<string, number>;
-  // How solid each other Player's Hand is drawn (`nearCameraFade`), by id.
-  seatFade: Map<string, number>;
+  // How much of each other Player's Hand is up (`nearCameraFade`), by id.
+  seatShown: Map<string, number>;
 };
 
 export type Aim = (ctx: FrameContext, out: Target) => void;
@@ -42,12 +42,14 @@ export type CardFx =
   | 'card-select';
 
 // A step starts at `at` (seconds, same clock as FrameContext.now) and holds
-// until the next one. A leaving step flies the card off and fades it out.
+// until the next one. A leaving step flies the card off and shrinks it away.
 export type Step = {
   at: number;
   aim: Aim;
   isLeaving?: boolean;
   fx?: CardFx;
+  // How far into a sequence it is, for a sound that climbs.
+  beat?: number;
 };
 
 export type Glow = { color: string; strength: number } | null;
@@ -74,22 +76,29 @@ type Flight = {
   arc: number;
 };
 
-const SPRING = 240;
-// Critically damped: cards settle, they don't bounce.
-const DAMPING = 2 * Math.sqrt(SPRING);
-// This Player's Hand answers the pointer at once, like flicking through real
-// cards: a much stiffer spring, settled in about a tenth of a second.
-const HAND_SPRING = 1400;
-const HAND_DAMPING = 2 * Math.sqrt(HAND_SPRING);
+// How fast a card closes in on its target once it is there or thereabouts:
+// the time constant of a critically damped spring, in seconds. Cards settle,
+// they don't bounce. This Player's Hand answers the pointer at once, like
+// flicking through real cards.
+const SETTLE = 0.05;
+const HAND_SETTLE = 0.022;
+// Every trip on the table fits in this window: long enough to follow with the
+// eye, short enough that nobody waits for it.
+const FLIGHT_MIN = 0.13;
+const FLIGHT_MAX = 0.34;
+// Closer than this to where it is going, a card is there.
+const REST_DISTANCE = 0.00002;
 
 const tmp = makeTarget();
 const matrix = new Matrix4();
 const inverse = new Matrix4();
 const scaleVector = new Vector3();
 const delta = new Vector3();
+const pull = new Vector3();
 
 const easeInOut = (t: number) =>
-  t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+  t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+// Leaves the hand fast and brakes on the felt.
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const smoothstep = (a: number, b: number, t: number) => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -112,13 +121,10 @@ export class CardEntity {
   interactiveAt = 0;
   // Where it goes when nothing claims it any more.
   sink: Aim;
-  // Face texture glow: 1 in this Player's Hand, a touch on the table.
-  emissive = 0.06;
-  // Dim (0–1) multiplier, e.g. a Judge's Hand.
-  dim = 1;
-  // The Player holding it, for a Hand that fades near the camera.
+  // Dimmed while it can't be played: a Judge's Hand, a waiting one.
+  isDimmed = false;
+  // The Player holding it, for a Hand that folds away near the camera.
   seatId: string | null = null;
-  isCastingShadow = true;
   // This Player's Hand draws over the world (see CardMesh).
   isOverlay = false;
   renderOrder = 0;
@@ -140,20 +146,27 @@ export class CardEntity {
   isBorn = false;
   isLeaving = false;
   isGone = false;
-  opacity = 1;
+  // Shrinks to nothing as the card leaves: 1 whole, 0 gone.
+  presence = 1;
   glowOpacity = 0;
   readonly glowColor = new Color();
   // Pose in world space this frame (camera-space cards resolved).
   readonly world = new Matrix4();
 
+  // Whether the last `update` moved it: a card at rest costs nothing.
+  hasMoved = true;
+  // Whether its mesh has been put where it is since it mounted.
+  isPlaced = false;
+
   mesh: Mesh | null = null;
   glowMesh: Mesh | null = null;
-  faceMaterial: MeshStandardMaterial | null = null;
+  drawnFace: CardFace | null = null;
+  drawnFaceKey: string | null = null;
   // The mesh's [face, back] pair, reused every frame.
-  readonly materials: MeshStandardMaterial[] = [];
+  readonly materials: Material[] = [];
   glowMaterial: MeshBasicMaterial | null = null;
-  fadeMaterials: MeshStandardMaterial[] | null = null;
-  appliedFaceKey: string | null = null;
+  private cachedSpec: FaceSpec | null = null;
+  private cachedKey = '';
 
   constructor(
     id: string,
@@ -172,6 +185,22 @@ export class CardEntity {
     this.scale = spawn.scale;
   }
 
+  // Drawn as one of many identical backs (see CardWorld.backs) rather than as
+  // its own mesh: nobody here may read it.
+  get isHidden() {
+    return this.face.kind === 'hidden';
+  }
+
+  // What to draw on the face now, and its key.
+  currentFace(ctx: FrameContext): { spec: FaceSpec; key: string } {
+    const spec = this.faceFn ? this.faceFn(ctx) : this.face;
+    if (spec !== this.cachedSpec) {
+      this.cachedSpec = spec;
+      this.cachedKey = faceKey(spec);
+    }
+    return { spec, key: this.cachedKey };
+  }
+
   setSteps(steps: Step[]) {
     this.steps = steps.map(step =>
       step.at < this.readyAt ? { ...step, at: this.readyAt } : step
@@ -187,6 +216,7 @@ export class CardEntity {
   // Back from the dead: a leaving card claimed again before it vanished.
   revive() {
     this.isLeaving = false;
+    this.presence = 1;
   }
 
   update(ctx: FrameContext) {
@@ -199,6 +229,7 @@ export class CardEntity {
       this.aim = active.aim;
       this.activate(active, ctx);
     }
+    this.hasMoved = false;
     if (!this.isBorn) return;
 
     const aim = this.aim;
@@ -213,10 +244,10 @@ export class CardEntity {
     }
     if (!this.hasLast) return;
     const target = this.last;
-    const dt = Math.min(ctx.dt, 1 / 30);
 
     const flight = this.flight;
     if (flight) {
+      this.hasMoved = true;
       const t = Math.min(1, (now - flight.start) / flight.duration);
       // No overshoot: a card slides to its place and stops.
       const move = easeOut(t);
@@ -227,40 +258,57 @@ export class CardEntity {
         target.quaternion,
         easeInOut(t)
       );
-      this.scale =
-        flight.fromScale + (target.scale - flight.fromScale) * easeOut(t);
-      if (this.isLeaving) this.opacity = 1 - smoothstep(0.35, 1, t);
+      this.scale = flight.fromScale + (target.scale - flight.fromScale) * move;
+      if (this.isLeaving) this.presence = 1 - smoothstep(0.5, 1, t);
       if (t >= 1) {
         this.flight = null;
         this.velocity.set(0, 0, 0);
         this.scaleVelocity = 0;
         if (this.isLeaving) this.isGone = true;
       }
-    } else {
-      const isHand = this.space === 'camera';
-      const spring = isHand ? HAND_SPRING : SPRING;
-      const damping = isHand ? HAND_DAMPING : DAMPING;
-      delta.subVectors(target.position, this.position);
-      this.velocity.addScaledVector(delta, spring * dt);
-      this.velocity.multiplyScalar(Math.max(0, 1 - damping * dt));
-      this.position.addScaledVector(this.velocity, dt);
-      this.quaternion.slerp(
-        target.quaternion,
-        1 - Math.exp(-(isHand ? 34 : 16) * dt)
-      );
-      this.scaleVelocity += (target.scale - this.scale) * spring * dt;
-      this.scaleVelocity *= Math.max(0, 1 - damping * dt);
-      this.scale += this.scaleVelocity * dt;
-      if (this.isLeaving) this.isGone = true;
-      if (!this.isLeaving && this.opacity < 1) {
-        this.opacity = Math.min(1, this.opacity + dt * 3);
-      }
+      return;
     }
+    if (this.isLeaving) {
+      this.isGone = true;
+      return;
+    }
+
+    delta.subVectors(this.position, target.position);
+    const turn = 1 - Math.abs(this.quaternion.dot(target.quaternion));
+    const isAtRest =
+      delta.lengthSq() < REST_DISTANCE * REST_DISTANCE &&
+      this.velocity.lengthSq() < 1e-6 &&
+      Math.abs(this.scale - target.scale) < 0.0002 &&
+      turn < 1e-7;
+    if (isAtRest) return;
+    this.hasMoved = true;
+
+    // The exact solution of a critically damped spring, so a card moves the
+    // same at 60 and at 120 frames a second.
+    const settle = this.space === 'camera' ? HAND_SETTLE : SETTLE;
+    const { dt } = ctx;
+    const decay = Math.exp(-dt / settle);
+    // x(t) = (d + (v + d/s)·t)·e^(-t/s), v(t) = (v - (v + d/s)·t/s)·e^(-t/s)
+    pull
+      .copy(delta)
+      .multiplyScalar(1 / settle)
+      .add(this.velocity);
+    this.position
+      .copy(target.position)
+      .addScaledVector(delta, decay)
+      .addScaledVector(pull, dt * decay);
+    this.velocity.addScaledVector(pull, -dt / settle).multiplyScalar(decay);
+    this.quaternion.slerp(target.quaternion, 1 - Math.exp(-dt / settle));
+    const scaleGap = this.scale - target.scale;
+    const scalePull = this.scaleVelocity + scaleGap / settle;
+    this.scale = target.scale + (scaleGap + scalePull * dt) * decay;
+    this.scaleVelocity =
+      (this.scaleVelocity - (scalePull * dt) / settle) * decay;
   }
 
   // Resolves this frame's pose to world space.
   resolve(camera: Camera) {
-    scaleVector.setScalar(this.scale);
+    scaleVector.setScalar(this.scale * this.presence);
     this.world.compose(this.position, this.quaternion, scaleVector);
     if (this.space === 'camera') {
       this.world.premultiply(camera.matrixWorld);
@@ -288,7 +336,7 @@ export class CardEntity {
   }
 
   // Read and cleared by the world, which throttles and emits it.
-  pendingFx: CardFx | null = null;
+  pendingFx: { type: CardFx; beat?: number } | null = null;
 
   private startFlight(ctx: FrameContext, target: Target) {
     if (target.space !== this.space) this.moveToSpace(target.space, ctx.camera);
@@ -307,13 +355,15 @@ export class CardEntity {
       fromScale: this.scale,
       start: ctx.now,
       duration: Math.min(
-        0.42,
-        0.14 + distance * 0.2 + (isFlip ? 0.08 : 0) + turn * 0.02
+        FLIGHT_MAX,
+        FLIGHT_MIN + distance * 0.13 + (isFlip ? 0.06 : 0) + turn * 0.015
       ),
       arc
     };
-    if (this.activeStep?.fx && !this.pendingFx)
-      this.pendingFx = this.activeStep.fx;
+    const step = this.activeStep;
+    if (step?.fx && !this.pendingFx) {
+      this.pendingFx = { type: step.fx, beat: step.beat };
+    }
   }
 
   private moveToSpace(space: Target['space'], camera: Camera) {

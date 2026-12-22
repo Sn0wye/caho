@@ -71,11 +71,11 @@ export function heldAim(
   const playerId = seat.player.id;
   return (ctx, out) => {
     copyTarget(out, ctx.heldLift.get(playerId) === slot ? lifted : resting);
-    // Near the camera the fan folds down behind the rim as it fades out.
-    const fade = ctx.seatFade.get(playerId) ?? 1;
-    if (fade < 1) {
-      out.scale *= 0.45 + 0.55 * fade;
-      out.position.y -= (1 - fade) * 0.12;
+    // Near the camera the fan folds down behind the rim, with its pawn.
+    const shown = ctx.seatShown.get(playerId) ?? 1;
+    if (shown < 1) {
+      out.scale *= shown;
+      out.position.y -= (1 - shown) * 0.12;
     }
   };
 }

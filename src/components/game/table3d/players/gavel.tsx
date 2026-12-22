@@ -2,12 +2,19 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group } from 'three';
+import {
+  CylinderGeometry,
+  MeshStandardMaterial,
+  type Group,
+  type Mesh
+} from 'three';
+import { merge, painted } from '../merge';
 import { seatPoint, tableToWorld, type Seat3D } from '../space';
-import { fx } from '../store';
+import { fx, shadows } from '../store';
+import { GAVEL_HIT, GAVEL_REST, GAVEL_STRIKES } from '../tempo';
 
 // The Judge holds no cards: they get the gavel. It rests on its block on the
-// felt in front of them and bangs twice when the Round is decided.
+// felt in front of them and bangs when the Round is decided.
 
 const BLOCK_HEIGHT = 0.024;
 const HEAD_LENGTH = 0.085;
@@ -15,11 +22,43 @@ const HEAD_LENGTH = 0.085;
 // seat: [distance from the centre, to their right].
 const PIVOT_SPOT = [0.8, 0.2] as const;
 const BLOCK_SPOT = [0.73, 0.02] as const;
-// One strike: wind up, come down, a small rebound.
+const LENGTH = Math.hypot(
+  PIVOT_SPOT[0] - BLOCK_SPOT[0],
+  PIVOT_SPOT[1] - BLOCK_SPOT[1]
+);
+// The head stands on the block: the handle slopes up to it.
+const REST = Math.asin((BLOCK_HEIGHT + HEAD_LENGTH / 2) / LENGTH);
+// One strike: up for the first part of GAVEL_HIT, then down hard.
 const RAISE = 0.85;
-const STRIKE_SECONDS = 0.34;
-const STRIKES = 2;
+const WIND_UP = 0.55;
+const STRIKE = GAVEL_HIT + GAVEL_REST;
+// How fast it comes and goes when the Judge changes, per second.
+const SWAP_RATE = 18;
 const noRaycast = () => null;
+
+const BLOCK = new CylinderGeometry(0.062, 0.068, BLOCK_HEIGHT, 32);
+const HAMMER = merge([
+  painted(
+    new CylinderGeometry(0.008, 0.011, LENGTH, 12)
+      .rotateZ(Math.PI / 2)
+      .translate(LENGTH / 2, 0, 0),
+    '#5a3420'
+  ),
+  painted(
+    new CylinderGeometry(0.03, 0.03, HEAD_LENGTH, 24).translate(LENGTH, 0, 0),
+    '#5a3420'
+  ),
+  ...[-1, 1].map(side =>
+    painted(
+      new CylinderGeometry(0.0315, 0.0315, 0.01, 24).translate(
+        LENGTH,
+        side * HEAD_LENGTH * 0.34,
+        0
+      ),
+      '#d9ac4a'
+    )
+  )
+]);
 
 type GavelProps = {
   // The Judge's seat (this Player's too), or null when nobody judges.
@@ -32,36 +71,41 @@ type GavelProps = {
  */
 export function Gavel({ seat }: GavelProps) {
   const root = useRef<Group>(null);
+  const block = useRef<Mesh>(null);
   const arm = useRef<Group>(null);
-  const sim = useRef({ shown: 0, bangAt: -1, time: 0, struck: 0 });
-
-  const layout = useMemo(() => {
-    if (!seat) return null;
-    const pivot = tableToWorld(seatPoint(seat, ...PIVOT_SPOT));
-    const block = tableToWorld(seatPoint(seat, ...BLOCK_SPOT));
-    const dx = block[0] - pivot[0];
-    const dz = block[2] - pivot[2];
-    const length = Math.hypot(dx, dz);
-    return {
-      pivot,
-      block,
-      length,
-      // Turns the arm's local +X from the pivot toward the block.
-      yaw: Math.atan2(-dz, dx),
-      // The head stands on the block: the handle slopes up to it.
-      rest: Math.asin((BLOCK_HEIGHT + HEAD_LENGTH / 2) / length)
-    };
-  }, [seat]);
-  const layoutRef = useRef(layout);
+  // `at`: the seat it is drawn at, which trails `seat` while it swaps.
+  const sim = useRef<{
+    at: Seat3D | null;
+    shown: number;
+    since: number;
+    struck: number;
+  }>({ at: null, shown: 0, since: -1, struck: 0 });
+  const seatRef = useRef(seat);
   useEffect(() => {
-    layoutRef.current = layout;
-  }, [layout]);
+    seatRef.current = seat;
+  }, [seat]);
+
+  const wood = useMemo(
+    () => new MeshStandardMaterial({ color: '#4a2a17', roughness: 0.45 }),
+    []
+  );
+  const painting = useMemo(
+    () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }),
+    []
+  );
+  useEffect(
+    () => () => {
+      wood.dispose();
+      painting.dispose();
+    },
+    [wood, painting]
+  );
 
   useEffect(
     () =>
       fx.on(event => {
         if (event.type !== 'round-won') return;
-        sim.current.bangAt = sim.current.time;
+        sim.current.since = 0;
         sim.current.struck = 0;
       }),
     []
@@ -69,83 +113,77 @@ export function Gavel({ seat }: GavelProps) {
 
   useFrame((_, delta) => {
     const s = sim.current;
-    const now = layoutRef.current;
-    if (!root.current || !arm.current) return;
-    const dt = Math.min(delta, 1 / 30);
-    s.time += dt;
-    s.shown += ((now ? 1 : 0) - s.shown) * Math.min(1, dt * 10);
-    root.current.visible = s.shown > 0.01;
-    if (!now || !root.current.visible) return;
-    root.current.scale.setScalar(s.shown);
+    if (!root.current || !block.current || !arm.current) return;
+    const dt = Math.min(delta, 1 / 20);
+    const next = seatRef.current;
 
-    let lift = 0;
-    const since = s.bangAt < 0 ? -1 : s.time - s.bangAt;
-    if (since >= 0 && since < STRIKE_SECONDS * STRIKES) {
-      const strike = Math.floor(since / STRIKE_SECONDS);
-      const t = (since % STRIKE_SECONDS) / STRIKE_SECONDS;
-      // Up for the first 60%, down hard, then rest on the block.
-      lift = t < 0.6 ? Math.sin((t / 0.6) * (Math.PI / 2)) : 0;
-      if (t >= 0.6 && t < 0.78) lift = 1 - ((t - 0.6) / 0.18) ** 2;
-      if (t >= 0.78 && s.struck === strike) {
-        s.struck = strike + 1;
-        // The sound layer plays this as a hard wooden knock.
-        fx.emit({ type: 'toy-hit', toy: 'die', strength: 1, at: now.block });
+    // A new Judge: gone here, then up there.
+    const isSamePlace =
+      next !== null &&
+      s.at !== null &&
+      next.direction.x === s.at.direction.x &&
+      next.direction.y === s.at.direction.y;
+    const goal = isSamePlace ? 1 : 0;
+    if (s.shown !== goal) {
+      s.shown = goal + (s.shown - goal) * Math.exp(-dt * SWAP_RATE);
+      if (Math.abs(s.shown - goal) < 0.01) s.shown = goal;
+      shadows.invalidate();
+    }
+    if (!isSamePlace && s.shown === 0) {
+      s.at = next;
+      if (next) {
+        const [bx, , bz] = tableToWorld(seatPoint(next, ...BLOCK_SPOT));
+        const [px, , pz] = tableToWorld(seatPoint(next, ...PIVOT_SPOT));
+        block.current.position.set(bx, BLOCK_HEIGHT / 2, bz);
+        arm.current.position.set(px, 0.01, pz);
+        // Turns the arm's local +X from the pivot toward the block.
+        arm.current.rotation.set(0, Math.atan2(pz - bz, bx - px), REST, 'YXZ');
       }
     }
-    arm.current.rotation.z = now.rest + lift * RAISE;
+    root.current.visible = s.shown > 0;
+    if (!root.current.visible) return;
+    block.current.scale.setScalar(s.shown);
+    arm.current.scale.setScalar(s.shown);
+
+    if (s.since < 0) return;
+    s.since += dt;
+    const strike = Math.floor(s.since / STRIKE);
+    const t = (s.since % STRIKE) / GAVEL_HIT;
+    let lift = 0;
+    if (strike < GAVEL_STRIKES && t < WIND_UP) {
+      lift = Math.sin((t / WIND_UP) * (Math.PI / 2));
+    } else if (strike < GAVEL_STRIKES && t < 1) {
+      lift = 1 - ((t - WIND_UP) / (1 - WIND_UP)) ** 2;
+    }
+    arm.current.rotation.z = REST + lift * RAISE;
+    shadows.invalidate();
+    const landed = Math.min(GAVEL_STRIKES, strike + (t >= 1 ? 1 : 0));
+    if (landed > s.struck) {
+      const { x, y, z } = block.current.position;
+      fx.emit({ type: 'gavel', strike: landed - 1, at: [x, y, z] });
+      s.struck = landed;
+    }
+    if (landed === GAVEL_STRIKES) s.since = -1;
   });
 
   return (
     <group ref={root} visible={false}>
-      {layout && (
-        <>
-          <mesh
-            position={[layout.block[0], BLOCK_HEIGHT / 2, layout.block[2]]}
-            castShadow
-            receiveShadow
-            raycast={noRaycast}
-          >
-            <cylinderGeometry args={[0.062, 0.068, BLOCK_HEIGHT, 32]} />
-            <meshStandardMaterial color="#4a2a17" roughness={0.45} />
-          </mesh>
-          <group
-            position={[layout.pivot[0], 0.01, layout.pivot[2]]}
-            rotation-y={layout.yaw}
-          >
-            <group ref={arm} rotation-z={layout.rest}>
-              <mesh
-                position={[layout.length / 2, 0, 0]}
-                rotation-z={Math.PI / 2}
-                castShadow
-                raycast={noRaycast}
-              >
-                <cylinderGeometry args={[0.008, 0.011, layout.length, 12]} />
-                <meshStandardMaterial color="#5a3420" roughness={0.5} />
-              </mesh>
-              <group position={[layout.length, 0, 0]}>
-                <mesh castShadow raycast={noRaycast}>
-                  <cylinderGeometry args={[0.03, 0.03, HEAD_LENGTH, 24]} />
-                  <meshStandardMaterial color="#5a3420" roughness={0.42} />
-                </mesh>
-                {[-1, 1].map(side => (
-                  <mesh
-                    key={side}
-                    position={[0, side * HEAD_LENGTH * 0.34, 0]}
-                    raycast={noRaycast}
-                  >
-                    <cylinderGeometry args={[0.0315, 0.0315, 0.01, 24]} />
-                    <meshStandardMaterial
-                      color="#c9a24a"
-                      metalness={0.9}
-                      roughness={0.3}
-                    />
-                  </mesh>
-                ))}
-              </group>
-            </group>
-          </group>
-        </>
-      )}
+      <mesh
+        ref={block}
+        geometry={BLOCK}
+        material={wood}
+        castShadow
+        receiveShadow
+        raycast={noRaycast}
+      />
+      <group ref={arm}>
+        <mesh
+          geometry={HAMMER}
+          material={painting}
+          castShadow
+          raycast={noRaycast}
+        />
+      </group>
     </group>
   );
 }

@@ -45,6 +45,10 @@ const ARROW_TIP: [number, number] = [
 const ARROW_SCREEN = 28;
 const TAG_OFFSET = { x: 15, y: 17 };
 const noRaycast = () => null;
+// How tightly an arrow follows the last position received, and how fast it
+// comes and goes, per second.
+const FOLLOW = 24;
+const FADE = 18;
 // Cursor tag text: its font size in canvas px, and the size on screen we want.
 const TAG_TEXT_PX = 22;
 const TAG_SCREEN_TEXT = 11.5;
@@ -191,10 +195,10 @@ function Cursor3D({ seat, context }: CursorProps) {
     if (cursor) {
       const tip = cursorTip(seatRef.current, cursor, context.current);
       if (!s.isPlaced) s.position.set(...tip);
-      else s.position.lerp(heading.set(...tip), 1 - Math.exp(-dt * 16));
+      else s.position.lerp(heading.set(...tip), 1 - Math.exp(-dt * FOLLOW));
       s.isPlaced = true;
     }
-    s.shown += ((cursor ? 1 : 0) - s.shown) * (1 - Math.exp(-dt * 14));
+    s.shown += ((cursor ? 1 : 0) - s.shown) * (1 - Math.exp(-dt * FADE));
     if (!cursor && s.shown < 0.02) s.isPlaced = false;
     root.visible = s.shown > 0.02;
     if (!root.visible) return;

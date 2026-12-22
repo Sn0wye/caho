@@ -62,15 +62,12 @@ const WALL_TINT = new Color(1.7, 1.6, 1.7);
 const SIGN_Y = 0.12;
 const SIGN_SCALE = 0.56;
 
-const CAHO = cahoStrokes();
-const CAHO_STEADY = CAHO.filter((_, index) => index !== 2).flat();
-const CAHO_FLICKER = CAHO[2];
+const CAHO = cahoStrokes().flat();
 const ADULTS = adultsOnlyStrokes();
 
 const noRaycast = () => null;
 
 function Walls() {
-  const envMap = useEnvMap();
   const texture = useMemo(() => {
     const wall = wallTexture(WAINSCOT).clone();
     wall.repeat.set((ROOM_HALF * 2) / WALL_TILE, 1);
@@ -90,11 +87,11 @@ function Walls() {
           key={yaw}
           position={[position[0], FLOOR_Y + WALL_HEIGHT / 2, position[2]]}
           rotation-y={yaw}
-          receiveShadow
           raycast={noRaycast}
         >
-          <planeGeometry args={[ROOM_HALF * 2, WALL_HEIGHT]} />
-          <meshStandardMaterial
+          {/* Fine enough to carry the signs' light, stored per vertex. */}
+          <planeGeometry args={[ROOM_HALF * 2, WALL_HEIGHT, 72, 24]} />
+          <meshLambertMaterial
             map={texture}
             // Over 1: the wallpaper is painted dark and the room has few
             // lights, so the walls carry their own brightness.
@@ -102,22 +99,18 @@ function Walls() {
             emissiveMap={texture}
             emissive="#ffffff"
             emissiveIntensity={0.3}
-            roughness={0.85}
-            envMap={envMap}
-            envMapIntensity={0.08}
           />
         </mesh>
       ))}
       <mesh position-y={CEILING_Y} rotation-x={Math.PI / 2} raycast={noRaycast}>
         <planeGeometry args={[ROOM_HALF * 2, ROOM_HALF * 2]} />
-        <meshStandardMaterial color="#0b090c" roughness={1} />
+        <meshLambertMaterial color="#0b090c" />
       </mesh>
     </group>
   );
 }
 
 function Floor() {
-  const envMap = useEnvMap();
   const textures = useMemo(() => {
     const floor = floorTexture();
     floor.repeat.set(
@@ -128,42 +121,29 @@ function Floor() {
   }, []);
   return (
     <group raycast={noRaycast}>
-      <mesh
-        rotation-x={-Math.PI / 2}
-        position-y={FLOOR_Y}
-        receiveShadow
-        raycast={noRaycast}
-      >
-        <planeGeometry args={[ROOM_HALF * 2, ROOM_HALF * 2]} />
-        <meshStandardMaterial
+      <mesh rotation-x={-Math.PI / 2} position-y={FLOOR_Y} raycast={noRaycast}>
+        <planeGeometry args={[ROOM_HALF * 2, ROOM_HALF * 2, 56, 56]} />
+        <meshLambertMaterial
           map={textures.floor}
           emissiveMap={textures.floor}
           emissive="#ffffff"
           emissiveIntensity={0.14}
-          roughness={0.42}
-          envMap={envMap}
-          envMapIntensity={0.15}
         />
       </mesh>
       <mesh
         rotation-x={-Math.PI / 2}
         position-y={FLOOR_Y + 0.008}
-        receiveShadow
         raycast={noRaycast}
       >
-        <circleGeometry args={[RUG_RADIUS, 96]} />
-        <meshStandardMaterial
-          map={textures.rug}
-          roughness={1}
-          envMap={envMap}
-          envMapIntensity={0.05}
-        />
+        {/* Rings, so the table's round shadow keeps a clean edge. */}
+        <ringGeometry args={[0.3, RUG_RADIUS, 96, 36]} />
+        <meshLambertMaterial map={textures.rug} />
       </mesh>
       <mesh position-y={FLOOR_Y + 0.004} raycast={noRaycast}>
         <cylinderGeometry
           args={[RUG_RADIUS, RUG_RADIUS + 0.004, 0.008, 96, 1, true]}
         />
-        <meshStandardMaterial color="#1a0913" roughness={1} />
+        <meshLambertMaterial color="#1a0913" />
       </mesh>
     </group>
   );
@@ -327,20 +307,16 @@ function Walnut({
   size: [number, number, number];
   color?: string;
 }) {
-  const envMap = useEnvMap();
   return (
     <mesh position={position} raycast={noRaycast}>
       <boxGeometry args={size} />
-      <meshStandardMaterial
+      <meshLambertMaterial
         map={walnutTexture()}
         color={color}
         // Furniture stands where no light reaches: it glows a little.
         emissiveMap={walnutTexture()}
         emissive="#ffffff"
         emissiveIntensity={0.3}
-        roughness={0.45}
-        envMap={envMap}
-        envMapIntensity={0.3}
       />
     </mesh>
   );
@@ -353,14 +329,7 @@ function NeonWall() {
     <group>
       <group position={[0, SIGN_Y, wall + 0.06]}>
         <NeonTubes
-          strokes={CAHO_STEADY}
-          scale={SIGN_SCALE}
-          color={NEON_PINK}
-          intensity={NEON_LEVEL}
-          radius={0.016}
-        />
-        <NeonTubes
-          strokes={CAHO_FLICKER}
+          strokes={CAHO}
           scale={SIGN_SCALE}
           color={NEON_PINK}
           intensity={NEON_LEVEL}
@@ -384,15 +353,6 @@ function NeonWall() {
         color={NEON_PINK}
         strength={0.16}
       />
-      {/* Lights the wall and floor by the sign and dies out well before the
-          table, where the warm lamp must own the colours. */}
-      <pointLight
-        position={[0, 0.3, wall + 0.6]}
-        color={NEON_PINK}
-        intensity={3.5}
-        distance={2.6}
-        decay={1.5}
-      />
 
       <Dartboard position={[2.6, 0.16, wall + 0.02]} />
       <Sconce position={[-3.9, 0.12, wall]} />
@@ -414,11 +374,7 @@ function NeonWall() {
         />
         <mesh position={[0.6, FLOOR_Y + 0.74, 0]} raycast={noRaycast}>
           <cylinderGeometry args={[0.1, 0.1, 0.18, 20]} />
-          <meshStandardMaterial
-            color="#121014"
-            roughness={0.3}
-            metalness={0.4}
-          />
+          <meshLambertMaterial color="#121014" />
         </mesh>
       </group>
     </group>
@@ -492,13 +448,6 @@ function BarWall() {
             />
           </group>
         ))}
-        <pointLight
-          position={[0, 0.55, 1.4]}
-          color={BAR_AMBER}
-          intensity={3}
-          distance={3}
-          decay={1.6}
-        />
 
         <group position={[1.9, 0.18, 0.06]}>
           <NeonTubes
@@ -533,16 +482,15 @@ function Poster({ index, position, yaw }: PosterProps) {
     <group position={position} rotation-y={yaw}>
       <mesh position-z={0.015} raycast={noRaycast}>
         <boxGeometry args={[0.66, 0.94, 0.03]} />
-        <meshStandardMaterial color="#0c0a09" roughness={0.4} metalness={0.3} />
+        <meshLambertMaterial color="#0c0a09" />
       </mesh>
       <mesh position-z={0.032} raycast={noRaycast}>
         <planeGeometry args={[0.58, 0.86]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={map}
           emissiveMap={map}
           emissive="#ffffff"
           emissiveIntensity={0.4}
-          roughness={0.6}
         />
       </mesh>
       <mesh position={[0, 0.56, 0.07]} raycast={noRaycast}>
@@ -560,15 +508,7 @@ function Poster({ index, position, yaw }: PosterProps) {
 // West wall: a worn sofa under the posters and a little table lamp, a warm
 // spot low enough for the side seats to catch.
 function Lounge() {
-  const envMap = useEnvMap();
-  const leather = (
-    <meshStandardMaterial
-      color="#6a2218"
-      roughness={0.5}
-      envMap={envMap}
-      envMapIntensity={0.5}
-    />
-  );
+  const leather = <meshLambertMaterial color="#6a2218" />;
   const parts: {
     position: [number, number, number];
     size: [number, number, number];
@@ -659,11 +599,10 @@ function Door() {
       {/* Painted, the one cool colour on this wall. */}
       <mesh position={[0, FLOOR_Y + 1.03, 0.065]} raycast={noRaycast}>
         <boxGeometry args={[0.88, 2.04, 0.02]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           color="#2a9d8f"
           emissive="#2a9d8f"
           emissiveIntensity={0.25}
-          roughness={0.6}
         />
       </mesh>
       <mesh position={[0.34, FLOOR_Y + 1.0, 0.09]} raycast={noRaycast}>
@@ -705,7 +644,6 @@ function Plant({
   position: [number, number, number];
   seed: number;
 }) {
-  const envMap = useEnvMap();
   const leaves = useRef<InstancedMesh>(null);
   const leaf = useMemo(() => leafGeometry(), []);
   const pot = useMemo(
@@ -752,7 +690,7 @@ function Plant({
   return (
     <group position={position}>
       <mesh geometry={pot} raycast={noRaycast}>
-        <meshStandardMaterial color="#8a4a2c" roughness={0.8} />
+        <meshLambertMaterial color="#8a4a2c" />
       </mesh>
       <instancedMesh
         ref={leaves}
@@ -760,13 +698,7 @@ function Plant({
         frustumCulled={false}
         raycast={noRaycast}
       >
-        <meshStandardMaterial
-          color="#2f7a3c"
-          roughness={0.55}
-          side={DoubleSide}
-          envMap={envMap}
-          envMapIntensity={0.25}
-        />
+        <meshLambertMaterial color="#2f7a3c" side={DoubleSide} />
       </instancedMesh>
     </group>
   );
@@ -782,7 +714,7 @@ function Stool({ position }: Placed) {
     <group position={position}>
       <mesh position-y={0.64} raycast={noRaycast}>
         <cylinderGeometry args={[0.17, 0.15, 0.07, 20]} />
-        <meshStandardMaterial color="#a3241c" roughness={0.45} />
+        <meshLambertMaterial color="#a3241c" />
       </mesh>
       <mesh position-y={0.31} raycast={noRaycast}>
         <cylinderGeometry args={[0.022, 0.022, 0.6, 10]} />
@@ -821,7 +753,7 @@ function Taps({ position }: Placed) {
           raycast={noRaycast}
         >
           <cylinderGeometry args={[0.02, 0.013, 0.12, 10]} />
-          <meshStandardMaterial color={color} roughness={0.35} />
+          <meshLambertMaterial color={color} />
         </mesh>
       ))}
     </group>
@@ -842,7 +774,7 @@ function Crates({ position }: Placed) {
           raycast={noRaycast}
         >
           <boxGeometry args={[0.44, 0.28, 0.32]} />
-          <meshStandardMaterial color={color} roughness={0.6} />
+          <meshLambertMaterial color={color} />
         </mesh>
       ))}
     </group>
@@ -857,12 +789,11 @@ function Chalkboard({ position }: Placed) {
       <Walnut position={[0, 0, 0.012]} size={[1.0, 0.75, 0.024]} />
       <mesh position-z={0.026} raycast={noRaycast}>
         <planeGeometry args={[0.92, 0.67]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={map}
           emissiveMap={map}
           emissive="#ffffff"
           emissiveIntensity={0.5}
-          roughness={0.9}
         />
       </mesh>
     </group>
@@ -875,16 +806,15 @@ function Dartboard({ position }: Placed) {
     <group position={position}>
       <mesh rotation-x={Math.PI / 2} position-z={0.015} raycast={noRaycast}>
         <cylinderGeometry args={[0.25, 0.25, 0.03, 32]} />
-        <meshStandardMaterial color="#16120f" roughness={0.8} />
+        <meshLambertMaterial color="#16120f" />
       </mesh>
       <mesh position-z={0.032} raycast={noRaycast}>
         <circleGeometry args={[0.24, 32]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={map}
           emissiveMap={map}
           emissive="#ffffff"
           emissiveIntensity={0.35}
-          roughness={0.8}
         />
       </mesh>
     </group>
@@ -912,11 +842,7 @@ function Jukebox({ z }: { z: number }) {
         <cylinderGeometry
           args={[JUKEBOX_WIDTH / 2, JUKEBOX_WIDTH / 2, 0.4, 24]}
         />
-        <meshStandardMaterial
-          map={walnutTexture()}
-          color="#6a4630"
-          roughness={0.45}
-        />
+        <meshLambertMaterial map={walnutTexture()} color="#6a4630" />
       </mesh>
       <mesh position={[0, JUKEBOX_HEIGHT / 2, 0.405]} raycast={noRaycast}>
         <planeGeometry args={[JUKEBOX_WIDTH, JUKEBOX_HEIGHT]} />
@@ -1019,10 +945,11 @@ function PartyLights() {
 
 /**
  * The room around the table: floor and rug, walls, the CAHO neon sign, the
- * bar, a jukebox, posters, a door, party lights and plants.
+ * bar, a jukebox, posters, a door, party lights and plants. Mount it inside a
+ * <StaticBatch>: nothing here moves, and its light is baked there.
  *
  * @example
- * <Room />
+ * <StaticBatch><Room /></StaticBatch>
  */
 export function Room() {
   return (

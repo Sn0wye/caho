@@ -8,6 +8,7 @@ import {
   handSlotPosition
 } from '@/components/game/table/table-seats';
 import type { RoomResync } from '@/utils/game-api';
+import { ROUND_RESULT_DISPLAY_MS } from '@/constants/room';
 import type { CursorPosition, PlayerEvent, RoomEvent } from '@/contracts';
 import type {
   BlackCard,
@@ -47,6 +48,21 @@ export const DEMO_SELF_ID = 'demo-player-m';
 const HAND_SIZE = 10;
 const ROUND_SECONDS = 90;
 const CURSOR_TICK_MS = 50;
+// How long the bots take: quick friends, not a waiting room. In ms.
+const PACE = {
+  join: [350, 450],
+  ready: [600, 1400],
+  // Thinking before playing; the last bot is in about seven seconds.
+  play: [1800, 5000],
+  // From the last play to the answers turning up.
+  judge: 700,
+  // The Judge lets them all turn up, reads each, then settles on one.
+  readFrom: 1700,
+  readEach: 850,
+  decide: 800,
+  // The next Round starts under the result, as it does on the backend.
+  nextRound: 1200
+} as const;
 
 const BOTS = [
   { id: 'demo-player-a', username: 'Ana Banana' },
@@ -235,13 +251,13 @@ export class DemoRoom {
     if (this.room.status === 'LOBBY') {
       const botCount = this.players.length - 1;
       if (botCount < bots) {
-        this.once(`join-${botCount}`, 900 + this.random() * 900, () => {
+        this.once(`join-${botCount}`, this.between(PACE.join), () => {
           this.joinBot();
           this.plan();
         });
       }
       for (const bot of this.bots().filter(bot => !bot.isReady)) {
-        this.once(`ready-${bot.id}`, 1400 + this.random() * 2600, () => {
+        this.once(`ready-${bot.id}`, this.between(PACE.ready), () => {
           const current = this.player(bot.id);
           if (current) this.updatePlayer({ ...current, isReady: true });
           this.plan();
@@ -249,12 +265,12 @@ export class DemoRoom {
       }
       const self = this.player(DEMO_SELF_ID);
       if (auto && self && !self.isReady) {
-        this.once('self-ready', 2500, () => void this.toggleReady());
+        this.once('self-ready', 1500, () => void this.toggleReady());
       }
       const everyoneIn =
         botCount >= bots && this.players.every(player => player.isReady);
       if (auto && everyoneIn) {
-        this.once('self-start', 1800, () => void this.startGame());
+        this.once('self-start', 1000, () => void this.startGame());
       }
       return;
     }
@@ -262,7 +278,7 @@ export class DemoRoom {
     if (this.room.status !== 'IN_PROGRESS') return;
 
     if (!round) {
-      this.once('first-round', 900, () => {
+      this.once('first-round', 500, () => {
         this.beginRound();
         this.plan();
       });
@@ -273,7 +289,7 @@ export class DemoRoom {
       const key = `r${round.number}`;
       for (const bot of this.botContenders()) {
         if (round.plays.some(play => play.player.id === bot.id)) continue;
-        this.once(`${key}-play-${bot.id}`, 3500 + this.random() * 9000, () => {
+        this.once(`${key}-play-${bot.id}`, this.between(PACE.play), () => {
           this.botPlay(bot.id);
           this.plan();
         });
@@ -285,17 +301,17 @@ export class DemoRoom {
       if (auto && selfPlays && !selfPlayed) {
         const picks = this.pickFromHand(DEMO_SELF_ID);
         picks.forEach((card, index) => {
-          this.once(`${key}-self-select-${index}`, 4200 + index * 1100, () =>
+          this.once(`${key}-self-select-${index}`, 2600 + index * 700, () =>
             this.hooks?.selectCard(card.id)
           );
         });
-        this.once(`${key}-self-play`, 4200 + picks.length * 1100 + 900, () => {
+        this.once(`${key}-self-play`, 2600 + picks.length * 700 + 500, () => {
           this.hooks?.cardsPlayed(picks);
           void this.playCards(picks.map(card => card.id));
         });
       }
       if (round.plays.length >= this.contenders().length) {
-        this.once(`${key}-judge`, 1400, () => {
+        this.once(`${key}-judge`, PACE.judge, () => {
           this.openJudging();
           this.plan();
         });
@@ -309,18 +325,21 @@ export class DemoRoom {
       if (selfJudges && !auto) return;
       const answers = sortedAnswers(round.plays);
       // The bot reads every answer, then settles on one.
-      const readMs = 1700;
       answers.forEach((_, index) => {
-        this.once(`${key}-read-${index}`, 1500 + index * readMs, () => {
-          this.judgeTarget = index;
-        });
+        this.once(
+          `${key}-read-${index}`,
+          PACE.readFrom + index * PACE.readEach,
+          () => {
+            this.judgeTarget = index;
+          }
+        );
       });
       const choice = Math.floor(this.random() * answers.length);
-      const decideAt = 1500 + answers.length * readMs;
+      const decideAt = PACE.readFrom + answers.length * PACE.readEach;
       this.once(`${key}-settle`, decideAt, () => {
         this.judgeTarget = choice;
       });
-      this.once(`${key}-pick`, decideAt + 1600, () => {
+      this.once(`${key}-pick`, decideAt + PACE.decide, () => {
         this.endRound(answers[choice].player.id);
         this.plan();
       });
@@ -333,9 +352,11 @@ export class DemoRoom {
       player => player.score >= this.room.maxPoints
     );
     if (champion) {
-      this.once(`${key}-game-end`, 6500, () => this.endGame());
+      this.once(`${key}-game-end`, ROUND_RESULT_DISPLAY_MS, () =>
+        this.endGame()
+      );
     } else {
-      this.once(`${key}-next`, 1200, () => {
+      this.once(`${key}-next`, PACE.nextRound, () => {
         this.beginRound();
         this.plan();
       });
@@ -564,7 +585,7 @@ export class DemoRoom {
         if (now >= cursor.nextAt) {
           cursor.slot = Math.floor(this.random() * HAND_SIZE);
           // Unhurried: a real Player looks at a card for a while.
-          cursor.nextAt = now + 1800 + this.random() * 3200;
+          cursor.nextAt = now + 1100 + this.random() * 2000;
         }
         target = handSlotPosition(seat, cursor.slot, HAND_SIZE);
         card = cursor.slot;
@@ -620,6 +641,11 @@ export class DemoRoom {
         run();
       }, ms / this.options.speed)
     );
+  }
+
+  // A random wait: at least `from`, up to `extra` more.
+  private between([from, extra]: readonly [number, number]) {
+    return from + this.random() * extra;
   }
 
   private player(id: string) {

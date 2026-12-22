@@ -200,9 +200,13 @@ export function drawNameplate({
   return { texture: texture(element), width, height, rowWidth: plateWidth };
 }
 
+const MEDALLION_FRAME = '#1d1a20';
+
 /**
  * The round medallion a pawn wears: the avatar when it loads (CORS allowing),
- * the Player's initials on their seat colour until then, or for good.
+ * the Player's initials on their seat colour until then, or for good. A dark
+ * frame runs around the picture's edge: the coin's rim is coloured from it
+ * (see medallionGeometry in pawn.tsx).
  *
  * @example
  * const medallion = drawMedallion('Ana Banana', '#e5c443', avatarUrl);
@@ -229,6 +233,12 @@ export function drawMedallion(
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.fillText(getUsernameInitials(name) || '?', size / 2, size / 2 + 3);
+  const frame = () => {
+    context.strokeStyle = MEDALLION_FRAME;
+    context.lineWidth = 6;
+    context.strokeRect(0, 0, size, size);
+  };
+  frame();
 
   if (avatarUrl) {
     const image = new Image();
@@ -240,6 +250,7 @@ export function drawMedallion(
       context.clip();
       context.drawImage(image, 0, 0, size, size);
       context.restore();
+      frame();
       map.needsUpdate = true;
     };
     image.src = avatarUrl;

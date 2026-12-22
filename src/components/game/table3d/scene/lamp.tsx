@@ -4,15 +4,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   BackSide,
-  Group,
   LatheGeometry,
-  Material,
   MathUtils,
-  Mesh,
   Vector2,
-  Vector3
+  type Group,
+  type Vector3
 } from 'three';
 import { FELT_RADIUS } from '../space';
+import { LAMP } from './lighting';
 
 // The bottom of the shade. The seated camera's top edge passes y ≈ 1.05 over
 // the centre, and anything lower would sit on the far Players' names: keep
@@ -21,8 +20,6 @@ export const LAMP_Y = 1.62;
 export const CEILING_Y = 2.6;
 const SHADE_RADIUS = 0.27;
 const SHADE_HEIGHT = 0.2;
-const BULB_Y = LAMP_Y + 0.07;
-const KEY_COLOR = '#ffdcb0';
 
 // How much the shade, seen from `eye`, covers the felt: 1 when its
 // silhouette lands in the middle of the table, 0 when it's off the felt or
@@ -61,43 +58,44 @@ export function Lamp() {
   useEffect(() => () => shade.dispose(), [shade]);
 
   const hardware = useRef<Group>(null);
-  const fade = useRef(1);
+  const shown = useRef(1);
   useFrame(({ camera }, delta) => {
-    // Seen from above, the shade would sit right on the cards: fade it out
-    // while its silhouette lands on the felt.
-    const target = lampCoverage(camera.position) > 0.5 ? 0 : 1;
-    fade.current += (target - fade.current) * Math.min(1, delta * 6);
     const group = hardware.current;
     if (!group) return;
-    group.visible = fade.current > 0.02;
-    group.traverse(child => {
-      if (!(child instanceof Mesh)) return;
-      const material = child.material as Material;
-      material.transparent = fade.current < 0.999;
-      material.opacity = fade.current;
-    });
+    // Seen from above, the shade would sit right on the cards: it is pulled
+    // up out of the way while its silhouette lands on the felt.
+    const target = lampCoverage(camera.position) > 0.5 ? 0 : 1;
+    if (shown.current === target) return;
+    const next =
+      target + (shown.current - target) * Math.exp(-Math.min(delta, 0.1) * 14);
+    shown.current = Math.abs(next - target) < 0.01 ? target : next;
+    group.position.y = LAMP_Y + (1 - shown.current) * 0.9;
+    group.scale.setScalar(Math.max(0.001, shown.current));
+    group.visible = shown.current > 0;
   });
 
   return (
     <group>
       <spotLight
-        position={[0, BULB_Y, 0]}
-        color={KEY_COLOR}
-        intensity={9.5}
-        // Wide and soft: full light to the felt's edge, then a pool fading
-        // across the rug around the table.
-        angle={0.95}
-        penumbra={0.62}
-        decay={2}
+        position={LAMP.position}
+        color={LAMP.color}
+        intensity={LAMP.intensity}
+        angle={LAMP.angle}
+        penumbra={LAMP.penumbra}
+        decay={LAMP.decay}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        // The shadow camera frames the table top only: everything that casts
+        // a visible shadow stands on it (the floor's shadows are baked), and
+        // a quarter of the pixels keeps the same sharpness.
+        shadow-focus={0.63}
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-near={0.5}
-        shadow-camera-far={3.8}
+        shadow-camera-far={2.2}
         // Cards lie 2 mm thick on the felt: a tiny depth bias and almost no
         // normal bias, or their shadows detach (peter-panning).
         shadow-bias={-0.00008}
         shadow-normalBias={0.0004}
-        shadow-radius={3}
+        shadow-radius={2.5}
       />
 
       <group ref={hardware} position-y={LAMP_Y} raycast={noRaycast}>

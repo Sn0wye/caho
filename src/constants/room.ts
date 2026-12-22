@@ -15,7 +15,7 @@ export const NEW_ROOM_FORM = {
 export const MIN_PLAYERS_TO_START = 3;
 
 // How long the round-result overlay stays up after a Round ends.
-export const ROUND_RESULT_DISPLAY_MS = 6000;
+export const ROUND_RESULT_DISPLAY_MS = 3800;
 
 // Room codes are six uppercase letters or digits (the backend's generateCode
 // makes three of each).

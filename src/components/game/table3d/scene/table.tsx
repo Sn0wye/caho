@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { LatheGeometry, Vector2 } from 'three';
+import { Color, LatheGeometry, Vector2 } from 'three';
 import {
   FELT_RADIUS,
   FLOOR_Y,
@@ -71,51 +71,44 @@ function pedestalProfile(): Vector2[] {
   ].map(([x, y]) => new Vector2(x, y));
 }
 
+// Makes up for the sheen a matte felt doesn't have.
+const FELT_TINT = new Color(1.25, 1.22, 0.82);
+
 /**
- * The card table: emerald felt, brass inlay, padded leather rim, walnut apron
- * and pedestal. The felt is the plane y = 0 and nothing rises above it inside
- * FELT_RADIUS.
+ * The card table's top: emerald felt, brass inlay and padded leather rim. The
+ * felt is the plane y = 0 and nothing rises above it inside FELT_RADIUS.
  *
  * @example
  * <Table />
  */
 export function Table() {
   const envMap = useEnvMap();
-  const geometries = useMemo(
-    () => ({
-      rim: new LatheGeometry(rimProfile(), 160),
-      pedestal: new LatheGeometry(pedestalProfile(), 48)
-    }),
-    []
-  );
+  const rim = useMemo(() => new LatheGeometry(rimProfile(), 160), []);
   const textures = useMemo(() => {
     const feltNormal = feltNormalTexture();
     feltNormal.repeat.set(10, 10);
     const leather = leatherNormalTexture();
     leather.repeat.set(64, 1.4);
-    const walnut = walnutTexture();
-    return { felt: feltColorTexture(), feltNormal, leather, walnut };
+    return { felt: feltColorTexture(), feltNormal, leather };
   }, []);
 
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <circleGeometry args={[FELT_RADIUS, 128]} />
-        <meshPhysicalMaterial
+        {/* Cloth is matte: no reflections to compute on the biggest surface
+            in view. The colour is lifted a touch for the sheen it lost. */}
+        <meshLambertMaterial
           map={textures.felt}
+          color={FELT_TINT}
+          emissive="#130c08"
           normalMap={textures.feltNormal}
           normalScale={[0.35, 0.35]}
-          roughness={0.93}
-          sheen={0.7}
-          sheenRoughness={0.75}
-          sheenColor="#4fb58a"
-          envMap={envMap}
-          envMapIntensity={0.12}
         />
       </mesh>
 
       {/* Brass inlay between felt and leather. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.0006} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.0006}>
         <ringGeometry args={[FELT_RADIUS - 0.001, BRASS_OUTER, 160, 1]} />
         <meshStandardMaterial
           color="#c99a4e"
@@ -126,26 +119,36 @@ export function Table() {
         />
       </mesh>
 
-      <mesh geometry={geometries.rim} castShadow receiveShadow>
-        {/* Oxblood leather with a waxed coat: the crown catches the lamp
-            and the room as a soft sheen even from the low seated angle. */}
-        <meshPhysicalMaterial
-          color="#24100b"
-          roughness={0.44}
+      {/* Oxblood leather with a waxed coat: the crown catches the lamp and
+          the room as a soft sheen even from the low seated angle. */}
+      <mesh geometry={rim}>
+        <meshStandardMaterial
+          color="#33170f"
+          roughness={0.36}
           normalMap={textures.leather}
           normalScale={[0.22, 0.22]}
-          clearcoat={0.6}
-          clearcoatRoughness={0.22}
-          sheen={0.4}
-          sheenRoughness={0.5}
-          sheenColor="#8a4a30"
           envMap={envMap}
-          envMapIntensity={1.1}
+          envMapIntensity={1.3}
         />
       </mesh>
+    </group>
+  );
+}
 
+/**
+ * What holds the table up: the walnut edge, the apron and the pedestal. In the
+ * table's own shadow, so it folds into the room's <StaticBatch>.
+ *
+ * @example
+ * <StaticBatch><TableBase /></StaticBatch>
+ */
+export function TableBase() {
+  const pedestal = useMemo(() => new LatheGeometry(pedestalProfile(), 48), []);
+  const walnut = walnutTexture();
+  return (
+    <group>
       {/* Walnut edge under the leather, then the underside of the top. */}
-      <mesh position-y={-0.026 - (TABLE_THICKNESS - 0.026) / 2} castShadow>
+      <mesh position-y={-0.026 - (TABLE_THICKNESS - 0.026) / 2}>
         <cylinderGeometry
           args={[
             WALNUT_RADIUS,
@@ -156,13 +159,7 @@ export function Table() {
             false
           ]}
         />
-        <meshStandardMaterial
-          map={textures.walnut}
-          color="#b58a6a"
-          roughness={0.42}
-          envMap={envMap}
-          envMapIntensity={0.6}
-        />
+        <meshLambertMaterial map={walnut} color="#b58a6a" />
       </mesh>
 
       <mesh position-y={(-TABLE_THICKNESS + APRON_BOTTOM) / 2}>
@@ -176,23 +173,11 @@ export function Table() {
             false
           ]}
         />
-        <meshStandardMaterial
-          map={textures.walnut}
-          color="#8a644c"
-          roughness={0.5}
-          envMap={envMap}
-          envMapIntensity={0.4}
-        />
+        <meshLambertMaterial map={walnut} color="#8a644c" />
       </mesh>
 
-      <mesh geometry={geometries.pedestal} castShadow receiveShadow>
-        <meshStandardMaterial
-          map={textures.walnut}
-          color="#a07a5e"
-          roughness={0.38}
-          envMap={envMap}
-          envMapIntensity={0.7}
-        />
+      <mesh geometry={pedestal}>
+        <meshLambertMaterial map={walnut} color="#a07a5e" />
       </mesh>
     </group>
   );

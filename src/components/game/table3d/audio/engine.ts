@@ -1,4 +1,4 @@
-// The audio engine: one lazily created AudioContext, a master chain that can't
+// The audio engine: one AudioContext, a master chain that can't
 // clip, a small dark-room reverb, and voice management. Plain TypeScript.
 import type { FxEvent } from '../store';
 import { pitchJitter, renderEvent } from './recipes';
@@ -18,11 +18,11 @@ const LOW_PRIORITY = new Set<FxEvent['type']>([
 
 // Minimum milliseconds between two events of a type.
 const RATE_LIMIT_MS: Partial<Record<FxEvent['type'], number>> = {
-  'card-hover': 70,
-  'card-slide': 90,
+  'card-hover': 55,
+  'card-slide': 70,
   'card-deal': 30,
   'card-flip': 45,
-  'card-select': 60,
+  'card-select': 50,
   'toy-hit': 40,
   'toy-grab': 60,
   'ui-click': 30
@@ -38,7 +38,7 @@ export type Master = {
 };
 
 /** A dark, short decaying-noise impulse: a small room with soft walls. */
-function makeImpulse(ctx: BaseAudioContext, seconds = 0.6) {
+function makeImpulse(ctx: BaseAudioContext, seconds = 0.42) {
   const length = Math.floor(ctx.sampleRate * seconds);
   const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
@@ -95,12 +95,13 @@ export type EngineStats = {
 };
 
 /**
- * Creates an engine. No AudioContext exists until `unlock()`.
+ * Creates an engine. `prepare` it early, `unlock` it on a gesture.
  * @example const engine = createEngine(); engine.unlock(); engine.play(event);
  */
 export function createEngine() {
   let ctx: AudioContext | null = null;
-  let noises: Noises | null = null;
+  // Made up front, so the click that wakes the audio isn't held up by it.
+  const noises: Noises = makeNoises();
   let master: Master | null = null;
   let isMuted = false;
   let active = 0;
@@ -113,35 +114,9 @@ export function createEngine() {
     byType: {}
   };
 
-  // Barely-there room tone: low-passed brown noise with a slow drift.
-  function startRoomTone(c: AudioContext, m: Master, n: Noises) {
-    const src = c.createBufferSource();
-    src.buffer = n.brown;
-    src.loop = true;
-    const lowpass = c.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.value = 170;
-    const bed = c.createGain();
-    bed.gain.setValueAtTime(0, c.currentTime);
-    bed.gain.linearRampToValueAtTime(0.035, c.currentTime + 4);
-    const drift = c.createOscillator();
-    drift.frequency.value = 0.07;
-    const depth = c.createGain();
-    depth.gain.value = 60;
-    drift.connect(depth);
-    depth.connect(lowpass.frequency);
-    src.connect(lowpass);
-    lowpass.connect(bed);
-    bed.connect(m.input);
-    src.start();
-    drift.start();
-  }
-
   function init() {
     ctx = new AudioContext({ latencyHint: 'interactive' });
-    noises = makeNoises(ctx);
     master = buildMaster(ctx, isMuted ? 0 : MASTER_VOLUME);
-    startRoomTone(ctx, master, noises);
     ctx.onstatechange = () => {
       stats.state = ctx?.state ?? 'none';
     };
@@ -150,7 +125,13 @@ export function createEngine() {
 
   return {
     stats,
-    // Call from a user gesture: creates and resumes the context.
+    // Opens the audio device, which can hold the page for over 100 ms: do it
+    // while the table loads, not on the Player's first click. Silent (and
+    // suspended) until `unlock`.
+    prepare() {
+      if (!isDisposed && !ctx) init();
+    },
+    // Call from a user gesture: browsers stay silent until then.
     unlock() {
       if (isDisposed) return;
       if (!ctx) init();
@@ -168,7 +149,7 @@ export function createEngine() {
     },
     play(event: FxEvent) {
       // Before the first gesture sounds are dropped, never queued.
-      if (!ctx || !master || !noises || ctx.state !== 'running' || isMuted) {
+      if (!ctx || !master || ctx.state !== 'running' || isMuted) {
         stats.dropped++;
         return;
       }
@@ -199,7 +180,7 @@ export function createEngine() {
           active--;
         }
       });
-      renderEvent(voice, ctx.currentTime + rnd(0.001, 0.012), event);
+      renderEvent(voice, ctx.currentTime, event);
       stats.triggered++;
       stats.byType[event.type] = (stats.byType[event.type] ?? 0) + 1;
     },

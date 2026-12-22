@@ -13,7 +13,7 @@ import {
   type Camera
 } from 'three';
 import { FLOOR_Y, type Vec3 } from '../space';
-import { fx, useTable3D } from '../store';
+import { fx, shadows, useTable3D } from '../store';
 import { DIE_FACE_VALUES } from './toy-textures';
 
 export type ToyKind = 'die' | 'chip' | 'duck';
@@ -32,8 +32,10 @@ const MAX_SPEED = 8;
 const MIN_IMPACT = 0.45;
 const HIT_INTERVAL_MS = 70;
 // Off the table for this long (or this far away) and it comes back.
-const LOST_SECONDS = 1.1;
+const LOST_SECONDS = 0.6;
 const LOST_DISTANCE = 3;
+// Physics stops once every toy has been asleep for this long.
+const IDLE_SECONDS = 0.5;
 
 export type Toy = {
   kind: ToyKind;
@@ -135,6 +137,17 @@ export class ToyWorld {
   canvas: HTMLElement | null = null;
   // Toys settle for a moment after spawning: not worth a clack.
   private quietUntil = performance.now() + 1500;
+  // Whether anything moves: the physics only runs while it does.
+  isAwake = true;
+  private idleFor = 0;
+  onAwake: (isAwake: boolean) => void = () => {};
+
+  private wake() {
+    this.idleFor = 0;
+    if (this.isAwake) return;
+    this.isAwake = true;
+    this.onAwake(true);
+  }
 
   /** A new toy; it takes part once `register`ed. */
   create(kind: ToyKind, home: Vec3): Toy {
@@ -173,6 +186,11 @@ export class ToyWorld {
     );
   }
 
+  /** The pointer left a toy. */
+  leave() {
+    if (!this.drag) this.setCursor('');
+  }
+
   /** R3F handlers for a toy's meshes. */
   handlers(toy: Toy) {
     return {
@@ -185,9 +203,7 @@ export class ToyWorld {
         event.stopPropagation();
         if (!this.drag) this.setCursor('grab');
       },
-      onPointerOut: () => {
-        if (!this.drag) this.setCursor('');
-      },
+      onPointerOut: () => this.leave(),
       onClick: (event: ThreeEvent<MouseEvent>) => event.stopPropagation(),
       onDoubleClick: (event: ThreeEvent<MouseEvent>) => {
         event.stopPropagation();
@@ -240,6 +256,7 @@ export class ToyWorld {
 
     toy.isTouched = true;
     toy.isRolling = false;
+    this.wake();
     body.wakeUp();
     this.setCursor('grabbing');
     useTable3D.getState().setDragging(true);
@@ -277,6 +294,7 @@ export class ToyWorld {
   roll(toy: Toy) {
     const body = toy.body;
     if (!body || this.drag?.toy === toy) return;
+    this.wake();
     toy.isTouched = true;
     toy.isRolling = true;
     toy.restFor = 0;
@@ -296,6 +314,7 @@ export class ToyWorld {
     const body = toy.body;
     if (!body) return;
     if (this.drag?.toy === toy) this.release();
+    this.wake();
     const [x, y, z] = toy.home;
     const jitter = () => (Math.random() - 0.5) * 0.02;
     body.setTranslation(
@@ -383,6 +402,7 @@ export class ToyWorld {
   afterStep(dt: number) {
     const now = performance.now();
     const held = this.drag?.toy;
+    let isMoving = held !== undefined;
     for (const toy of this.toys) {
       const body = toy.body;
       if (!body) continue;
@@ -395,7 +415,9 @@ export class ToyWorld {
         this.respawn(toy);
         continue;
       }
+      if (isLost) isMoving = true;
       if (body.isSleeping() || toy === held) continue;
+      isMoving = true;
 
       const velocity = temp.velocity.copy(body.linvel());
       // Change of velocity this step beyond gravity's: a hit.
@@ -431,6 +453,16 @@ export class ToyWorld {
           toy.onSettle?.(faceUp(body.rotation()));
         }
       }
+    }
+    if (isMoving) {
+      this.idleFor = 0;
+      shadows.invalidate();
+      return;
+    }
+    this.idleFor += dt;
+    if (this.idleFor > IDLE_SECONDS && this.isAwake) {
+      this.isAwake = false;
+      this.onAwake(false);
     }
   }
 }

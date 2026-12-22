@@ -10,7 +10,8 @@ import {
   CylinderGeometry,
   DoubleSide,
   LatheGeometry,
-  MeshPhysicalMaterial,
+  Matrix4,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
@@ -18,12 +19,14 @@ import {
   Vector2,
   Vector3,
   type Group,
-  type Material,
-  type Mesh,
-  type MeshBasicMaterial
+  type InstancedMesh,
+  type Mesh
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { merge, painted } from '../merge';
+import { useWarm } from '../scene/warm-up';
 import { FLOOR_Y, nearCameraFade, type Seat3D, type Vec3 } from '../space';
-import { fx } from '../store';
+import { fx, useTable3D } from '../store';
 import {
   badge,
   drawMedallion,
@@ -67,8 +70,30 @@ const HEAD_Y = 1.245;
 const HEAD_RADIUS = 0.118;
 const NECK_Y = 1.11;
 const TOP_Y = HEAD_Y + HEAD_RADIUS;
-const DROP_HEIGHT = 2.4;
-const GRAVITY = 9.5;
+const DROP_HEIGHT = 1.5;
+// Heavier than life: pawns land, they don't float.
+const GRAVITY = 14;
+const HOP = 1.9;
+// The gavel comes down and everyone jumps a little.
+const STARTLE = 0.95;
+const CHEER = 3;
+// A Round's winner jumps this many times; the champion keeps going.
+const CHEERS = 3;
+const CHAMPION_REST = 0.7;
+// How quickly a pawn folds away from the camera or comes back, per second.
+// Matches its Hand (see CardWorld).
+const FOLD_RATE = 14;
+const LEAVE_SECONDS = 0.24;
+// Where each pawn stands and how much of it is there, by Player id. PawnShadows
+// draws them all at once.
+export const footprints = new Map<
+  string,
+  { x: number; z: number; y: number; size: number }
+>();
+
+// Springs run in steps no longer than this, so they feel the same at 60 and
+// at 120 frames a second.
+const MAX_STEP = 1 / 110;
 
 function bodyProfile(): Vector2[] {
   const points = [
@@ -98,56 +123,74 @@ function bodyProfile(): Vector2[] {
   return points.map(([r, y]) => new Vector2(r, y));
 }
 
-// Shared by every pawn.
-const BODY = new LatheGeometry(bodyProfile(), 48);
-const HEAD = new SphereGeometry(HEAD_RADIUS, 40, 28);
-const BEZEL = new CylinderGeometry(0.07, 0.072, 0.03, 40).rotateX(Math.PI / 2);
-const MEDALLION = new CircleGeometry(0.06, 40);
-const COLLAR = new TorusGeometry(0.123, 0.011, 12, 48).rotateX(Math.PI / 2);
+// Shared by every pawn, each a single draw call.
+const BODY = mergeGeometries([
+  new LatheGeometry(bodyProfile(), 40),
+  new SphereGeometry(HEAD_RADIUS, 32, 22).translate(0, HEAD_Y, 0)
+]);
+const COLLAR = new TorusGeometry(0.123, 0.011, 8, 40).rotateX(Math.PI / 2);
+const MEDALLION = medallionGeometry();
 const PLANE = new PlaneGeometry(1, 1);
-const DOT = new SphereGeometry(0.0115, 12, 8);
-const BUBBLE = new CapsuleGeometry(0.026, 0.07, 6, 16).rotateZ(Math.PI / 2);
-const BUBBLE_SMALL = new SphereGeometry(0.011, 12, 8);
-const CROWN_BAND = new CylinderGeometry(0.062, 0.056, 0.036, 40, 1, true);
-const CROWN_POINT = new ConeGeometry(0.014, 0.04, 12);
-const CROWN_GEM = new SphereGeometry(0.009, 10, 8);
+const DOT = new SphereGeometry(0.0115, 10, 6);
+const DOTS = 3;
+const BUBBLE = mergeGeometries([
+  new SphereGeometry(0.0066, 10, 6).translate(-0.05, -0.05, 0),
+  new SphereGeometry(0.011, 10, 6).translate(-0.035, -0.032, 0),
+  new CapsuleGeometry(0.026, 0.07, 6, 14)
+    .rotateZ(Math.PI / 2)
+    .translate(0.035, 0, 0)
+]);
+const CROWN = crownGeometry();
 
-const BRASS = new MeshStandardMaterial({
-  color: '#c9a24f',
-  metalness: 1,
-  roughness: 0.28
-});
-const GOLD = new MeshStandardMaterial({
-  color: '#f0c050',
-  metalness: 1,
-  roughness: 0.2,
-  emissive: '#6b4a10',
-  emissiveIntensity: 0.6,
+// The coin on a pawn's face: the picture, in a rim that takes its colour from
+// the picture's own border (see drawMedallion).
+function medallionGeometry() {
+  const rim = new CylinderGeometry(0.07, 0.072, 0.03, 36).rotateX(Math.PI / 2);
+  const uv = rim.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.004);
+  const face = new CircleGeometry(0.0605, 36).translate(0, 0, 0.0155);
+  return mergeGeometries([rim, face]);
+}
+
+// Brass band, five points, a gem on each.
+function crownGeometry() {
+  const band = new CylinderGeometry(0.062, 0.056, 0.036, 32, 1, true);
+  const parts = [painted(band.translate(0, 0.018, 0), '#f0c050')];
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const x = Math.sin(angle) * 0.059;
+    const z = Math.cos(angle) * 0.059;
+    parts.push(
+      painted(
+        new ConeGeometry(0.014, 0.04, 10).translate(x, 0.054, z),
+        '#f0c050'
+      ),
+      painted(new SphereGeometry(0.009, 8, 6).translate(x, 0.078, z), '#ff3a7d')
+    );
+  }
+  return merge(parts);
+}
+
+const CROWN_MATERIAL = new MeshStandardMaterial({
+  vertexColors: true,
+  metalness: 0.75,
+  roughness: 0.24,
+  emissive: '#4a320a',
   side: DoubleSide
 });
-const RUBY = new MeshStandardMaterial({
-  color: '#e1306c',
-  roughness: 0.15,
-  emissive: '#5a0a24',
-  emissiveIntensity: 0.8
-});
-const BUBBLE_MATERIAL = new MeshStandardMaterial({
+const BUBBLE_MATERIAL = new MeshLambertMaterial({
   color: '#f4f4f5',
-  roughness: 0.5,
-  emissive: '#3f3f46',
-  emissiveIntensity: 0.6
+  emissive: '#6b6b73'
 });
-const DOT_MATERIAL = new MeshStandardMaterial({
-  color: '#18181b',
-  roughness: 0.6
-});
+const DOT_MATERIAL = new MeshLambertMaterial({ color: '#18181b' });
 
 const GREY = new Color('#71717a');
 const READY_GLOW = new Color('#34d399');
 const noRaycast = () => null;
 const scratch = new Vector3();
 const forward = new Vector3();
-const fadeAt: Vec3 = [0, 0, 0];
+const standsAt: Vec3 = [0, 0, 0];
+const dotMatrix = new Matrix4();
 // Height of the nameplate's bottom above the head top, bare and crowned.
 const PLATE_Y = 0.015;
 const PLATE_Y_CROWN = 0.1;
@@ -159,28 +202,6 @@ const PLATE_SCALE_MAX = 2.2;
 // The badge's diameter and its place on the plate's top right corner, in
 // canvas px.
 const BADGE_PX = 30;
-
-/**
- * Fades one material by `fade` (1 solid, 0 gone). Solid materials dither with
- * alpha hashing, so there is no sorting and the lathed body shows no seams;
- * materials already see-through just scale their opacity.
- *
- * @example
- * setFade(material, 1, 0.5, false);
- */
-function setFade(
-  material: Material,
-  base: number,
-  fade: number,
-  isBaseTransparent: boolean
-) {
-  material.opacity = base * fade;
-  const hash = fade < 0.999 && !isBaseTransparent;
-  if (material.alphaHash !== hash) {
-    material.alphaHash = hash;
-    material.needsUpdate = true;
-  }
-}
 
 type Spring = { x: number; v: number };
 
@@ -203,6 +224,8 @@ function wrapAngle(angle: number) {
  * One other Player standing at the table: a tall glossy pawn in their seat
  * colour, with a medallion face, a nameplate, and whatever their role and mood
  * call for (crown, thinking bubble, check). Moves with springs, never state.
+ * Casts no shadow: under a lamp hung over the middle it would fall on the
+ * floor behind, where PawnShadows draws it.
  *
  * @example
  * <Pawn seat={seat} role={role} dropDelay={0} isLeaving={false} focus={null} />
@@ -212,19 +235,16 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
   const isFontReady = useFontsReady();
 
   const root = useRef<Group>(null);
+  const isWarm = useWarm(root);
   const body = useRef<Group>(null);
   const lean = useRef<Group>(null);
   const overlay = useRef<Group>(null);
   const billboard = useRef<Group>(null);
-  const crown = useRef<Group>(null);
+  const crown = useRef<Mesh>(null);
   const bubble = useRef<Group>(null);
-  const dots = useRef<(Mesh | null)[]>([]);
+  const dots = useRef<InstancedMesh>(null);
   const plateGroup = useRef<Group>(null);
   const badgeMesh = useRef<Mesh>(null);
-  const plateMaterial = useRef<MeshBasicMaterial>(null);
-  const badgeMaterial = useRef<MeshBasicMaterial>(null);
-  const medallionMaterial = useRef<MeshStandardMaterial>(null);
-  const fadeState = useRef({ value: 1, isCasting: true });
 
   // Props the frame loop reads.
   const live = useRef({ seat, role, isLeaving, focus });
@@ -249,14 +269,23 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
     bubble: { x: 0, v: 0 },
     badge: { x: 0, v: 0 },
     pop: 0,
-    nextJump: 0,
-    phase: Math.random() * 10,
+    cheers: 0,
+    nextCheer: 0,
     time: 0,
     hop: 0,
-    dodge: 0
+    // 1 standing, 0 folded away because the camera is in its place.
+    shown: 1
   });
 
-  // One-shot hops: played a card, got ready.
+  useEffect(() => {
+    const footprint = { x: 0, z: 0, y: 0, size: 0 };
+    footprints.set(player.id, footprint);
+    return () => {
+      if (footprints.get(player.id) === footprint) footprints.delete(player.id);
+    };
+  }, [player.id]);
+
+  // One-shot hops: played a card, got ready, the gavel fell.
   useEffect(
     () =>
       fx.on(event => {
@@ -264,69 +293,38 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
           (event.type === 'player-played' || event.type === 'player-ready') &&
           event.playerId === player.id
         ) {
-          sim.current.hop = 1.7;
+          sim.current.hop = HOP;
+        } else if (event.type === 'gavel') sim.current.hop = STARTLE;
+        else if (event.type === 'round-won' || event.type === 'game-end') {
+          sim.current.cheers = 0;
+          sim.current.nextCheer = 0;
         }
       }),
     [player.id]
   );
 
   const material = useMemo(
-    () =>
-      new MeshPhysicalMaterial({
-        roughness: 0.26,
-        metalness: 0,
-        clearcoat: 1,
-        clearcoatRoughness: 0.08,
-        sheen: 0.2
-      }),
+    () => new MeshStandardMaterial({ roughness: 0.2, envMapIntensity: 1 }),
     []
   );
   const collarMaterial = useMemo(
-    () =>
-      new MeshStandardMaterial({
-        color: '#18161b',
-        roughness: 0.35,
-        metalness: 0.4,
-        emissive: '#000000'
-      }),
+    () => new MeshLambertMaterial({ color: '#18161b' }),
     []
-  );
-  // The small parts are shared by design, but each pawn fades on its own.
-  const parts = useMemo(
-    () => ({
-      brass: BRASS.clone(),
-      gold: GOLD.clone(),
-      ruby: RUBY.clone(),
-      bubble: BUBBLE_MATERIAL.clone(),
-      dot: DOT_MATERIAL.clone()
-    }),
-    []
-  );
-  useEffect(() => {
-    parts.bubble.transparent = true;
-    parts.dot.transparent = true;
-  }, [parts]);
-  useEffect(
-    () => () => Object.values(parts).forEach(part => part.dispose()),
-    [parts]
   );
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => collarMaterial.dispose(), [collarMaterial]);
 
+  // A Player who dropped turns to stone until they are back.
   const isInactive = !player.isActive;
   useEffect(() => {
     material.color.set(color);
-    if (isInactive) material.color.lerp(GREY, 0.75);
-    material.transparent = isInactive;
-    material.opacity = isInactive ? 0.38 : 1;
-    material.depthWrite = !isInactive;
-    material.needsUpdate = true;
+    if (isInactive) material.color.lerp(GREY, 0.85).multiplyScalar(0.5);
   }, [material, color, isInactive]);
 
   const isReadyGlow = role.mood === 'ready' || role.mood === 'played';
   useEffect(() => {
     collarMaterial.emissive.copy(isReadyGlow ? READY_GLOW : new Color(color));
-    collarMaterial.emissiveIntensity = isReadyGlow ? 2.2 : 0.25;
+    collarMaterial.emissiveIntensity = isReadyGlow ? 1.6 : 0.3;
   }, [collarMaterial, isReadyGlow, color]);
 
   const medallion = useMemo(
@@ -362,150 +360,130 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
   useFrame(({ camera, size }, delta) => {
     const s = sim.current;
     const now = live.current;
-    const dt = Math.min(delta, 1 / 30);
+    const dt = Math.min(delta, 1 / 20);
     const group = root.current;
     if (!group || !body.current || !lean.current || !overlay.current) return;
 
-    if (s.delay > 0) {
-      s.delay -= dt;
+    if (s.delay > 0 || !isWarm.current) {
+      if (useTable3D.getState().isOpen) s.delay -= dt;
       group.visible = false;
       return;
     }
-    group.visible = true;
     s.time += dt;
 
-    // Glide to the seat when the table re-arranges.
-    spring(s.x, now.seat.world[0], 38, 11, dt);
-    spring(s.z, now.seat.world[2], 38, 11, dt);
-    const yawGap = wrapAngle(now.seat.yaw - s.baseYaw.x);
-    spring(s.baseYaw, s.baseYaw.x + yawGap, 38, 11, dt);
+    const { mood } = now.role;
+    const isCheering = mood === 'winner' || mood === 'champion';
+    const steps = Math.ceil(dt / MAX_STEP);
+    const step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      // Glide to the seat when the table re-arranges.
+      spring(s.x, now.seat.world[0], 90, 18, step);
+      spring(s.z, now.seat.world[2], 90, 18, step);
+      const yawGap = wrapAngle(now.seat.yaw - s.baseYaw.x);
+      spring(s.baseYaw, s.baseYaw.x + yawGap, 90, 18, step);
 
-    const mood = now.role.mood;
-    const isCelebrating = mood === 'winner' || mood === 'champion';
-
-    // Jumps: one-shot hops, and a celebration loop for the winner.
-    if (!s.isAirborne) {
-      if (s.hop > 0) {
-        s.vy = s.hop;
-        s.hop = 0;
-        s.isAirborne = true;
-        s.squash.v -= 3;
-      } else if (isCelebrating) {
-        s.nextJump -= dt;
-        if (s.nextJump <= 0) {
-          s.vy = 2.7;
+      // Jumps: one-shot hops, and the winner's cheer.
+      if (!s.isAirborne) {
+        if (s.hop > 0) {
+          s.vy = s.hop;
+          s.hop = 0;
           s.isAirborne = true;
-          s.squash.v -= 5;
-          s.spinTarget += Math.PI * 2;
-          s.nextJump = mood === 'champion' ? 0.55 : 0.18;
+          s.squash.v -= 3;
+        } else if (isCheering && (mood === 'champion' || s.cheers < CHEERS)) {
+          s.nextCheer -= step;
+          if (s.nextCheer <= 0) {
+            s.vy = CHEER;
+            s.isAirborne = true;
+            s.squash.v -= 5;
+            // One twirl, on the first jump.
+            if (s.cheers === 0) s.spinTarget += Math.PI * 2;
+            s.cheers++;
+            s.nextCheer = mood === 'champion' ? CHAMPION_REST : 0.05;
+          }
         }
       }
-    }
-    if (s.isAirborne) {
-      s.vy -= GRAVITY * dt;
-      s.y += s.vy * dt;
-      if (s.y <= 0 && s.vy < 0) {
-        const impact = -s.vy;
-        s.y = 0;
-        s.squash.v += impact * 2.4;
-        if (impact > 1.4) s.vy = impact * 0.3;
-        else {
-          s.vy = 0;
-          s.isAirborne = false;
+      if (s.isAirborne) {
+        s.vy -= GRAVITY * step;
+        s.y += s.vy * step;
+        if (s.y <= 0 && s.vy < 0) {
+          const impact = -s.vy;
+          s.y = 0;
+          s.squash.v += impact * 2.2;
+          if (impact > 2.6) s.vy = impact * 0.22;
+          else {
+            s.vy = 0;
+            s.isAirborne = false;
+          }
         }
       }
+      spring(s.squash, 0, 420, 17, step);
+      spring(s.spin, s.spinTarget, 70, 15, step);
+      // Only a celebration turns a pawn: everyone looks at the winner.
+      let look = 0;
+      let leaning = 0;
+      if (now.focus) {
+        const angle = Math.atan2(now.focus[0] - s.x.x, now.focus[2] - s.z.x);
+        const relative = wrapAngle(angle - s.baseYaw.x);
+        look = Math.max(-0.7, Math.min(0.7, relative)) * 0.55;
+        leaning = 0.03;
+      }
+      spring(s.look, look, 90, 16, step);
+      spring(s.lean, leaning, 90, 16, step);
+      spring(s.crown, now.role.hasCrown ? 1 : 0, 220, 18, step);
+      spring(s.bubble, mood === 'thinking' ? 1 : 0, 260, 20, step);
+      spring(s.badge, badgeKind ? 1 : 0, 300, 18, step);
     }
-    spring(s.squash, 0, 260, 11, dt);
-    spring(s.spin, s.spinTarget, 26, 8, dt);
-
-    // Attention: lean and turn toward its cursor (or the moment's focus).
-    // Only the moment's focus (a celebration) turns a pawn. Following its
-    // own cursor kept every pawn swaying all game long.
-    const target: Vec3 | null = now.focus;
-    let lookTarget = 0;
-    let leanTarget = 0;
-    if (target) {
-      const angle = Math.atan2(target[0] - s.x.x, target[2] - s.z.x);
-      const relative = wrapAngle(angle - s.baseYaw.x);
-      lookTarget = Math.max(-0.7, Math.min(0.7, relative)) * 0.55;
-      leanTarget = 0.03;
-    }
-    if (mood === 'thinking') leanTarget -= 0.02;
-    spring(s.look, lookTarget, 30, 9, dt);
-    spring(s.lean, leanTarget, 30, 8, dt);
 
     // Pop away when leaving.
     let scale = 1;
     if (now.isLeaving) {
-      s.pop = Math.min(1, s.pop + dt / 0.38);
+      s.pop = Math.min(1, s.pop + dt / LEAVE_SECONDS);
       scale =
         s.pop < 0.3 ? 1 + s.pop * 0.6 : 1.18 * (1 - (s.pop - 0.3) / 0.7) ** 2;
     }
+    // Next to the camera a pawn would wall off the felt: it folds away into
+    // the floor. Checked every frame, the camera orbits.
+    standsAt[0] = s.x.x;
+    standsAt[2] = s.z.x;
+    const goal = nearCameraFade(camera.position, standsAt) > 0.5 ? 1 : 0;
+    if (s.shown !== goal) {
+      const shown = goal + (s.shown - goal) * Math.exp(-dt * FOLD_RATE);
+      s.shown = Math.abs(shown - goal) < 0.004 ? goal : shown;
+    }
+    scale *= s.shown;
+    group.visible = scale > 0.004;
+    const footprint = footprints.get(now.seat.player.id);
+    if (footprint) {
+      footprint.x = s.x.x;
+      footprint.z = s.z.x;
+      footprint.y = s.y;
+      footprint.size = group.visible ? scale : 0;
+    }
+    if (!group.visible) return;
 
-    const breath = 0;
     const stretch = s.isAirborne ? Math.min(0.12, Math.abs(s.vy) * 0.03) : 0;
-    const scaleY = 1 - s.squash.x + breath + stretch;
+    const scaleY = 1 - s.squash.x + stretch;
     const scaleXZ = 1 + s.squash.x * 0.55 - stretch * 0.5;
-
     group.position.set(s.x.x, FLOOR_Y, s.z.x);
     group.scale.setScalar(scale);
-
-    // Next to the camera a pawn would wall off the felt: fade it out, parts
-    // and shadow included. Checked every frame, the camera orbits.
-    fadeAt[0] = s.x.x;
-    fadeAt[2] = s.z.x;
-    // In or out, never parked half-way: a half-faded pawn is a cloud of
-    // dither, so ease quickly toward whichever side it is on.
-    const f = fadeState.current;
-    const isShown = nearCameraFade(camera.position, fadeAt) > 0.5;
-    f.value += ((isShown ? 1 : 0) - f.value) * Math.min(1, dt * 9);
-    if (Math.abs(f.value - (isShown ? 1 : 0)) < 0.004)
-      f.value = isShown ? 1 : 0;
-    const fade = f.value;
-    const baseOpacity = now.seat.player.isActive ? 1 : 0.38;
-    const isSolid = now.seat.player.isActive;
-    setFade(material, baseOpacity, fade, !isSolid);
-    setFade(collarMaterial, 1, fade, false);
-    setFade(parts.brass, 1, fade, false);
-    setFade(parts.gold, 1, fade, false);
-    setFade(parts.ruby, 1, fade, false);
-    if (medallionMaterial.current) {
-      setFade(medallionMaterial.current, isSolid ? 1 : 0.45, fade, !isSolid);
-    }
-    parts.bubble.opacity = fade;
-    parts.dot.opacity = fade;
-    if (plateMaterial.current) {
-      plateMaterial.current.opacity = (isSolid ? 1 : 0.6) * fade;
-    }
-    const isCasting = fade > 0.05;
-    if (f.isCasting !== isCasting) {
-      f.isCasting = isCasting;
-      group.traverse(object => {
-        if (object.userData.casts) object.castShadow = isCasting;
-      });
-    }
-    if (fade < 0.01) {
-      group.visible = false;
-      return;
-    }
     body.current.position.y = s.y;
     body.current.rotation.y = s.baseYaw.x + s.look.x + s.spin.x;
     body.current.scale.set(scaleXZ, scaleY, scaleXZ);
     lean.current.rotation.x = s.lean.x;
-    lean.current.rotation.z = Math.sin(s.time * 0.9 + s.phase) * 0.018;
 
     // Overlays follow the head without squashing.
-    overlay.current.position.y = s.y + TOP_Y * scaleY;
-    overlay.current.position.x =
-      Math.sin(s.lean.x) * TOP_Y * Math.sin(body.current.rotation.y);
-    overlay.current.position.z =
-      Math.sin(s.lean.x) * TOP_Y * Math.cos(body.current.rotation.y);
-    spring(s.crown, now.role.hasCrown ? 1 : 0, 120, 12, dt);
+    const top = overlay.current.position;
+    const reach = Math.sin(s.lean.x) * TOP_Y;
+    top.set(
+      reach * Math.sin(body.current.rotation.y),
+      s.y + TOP_Y * scaleY,
+      reach * Math.cos(body.current.rotation.y)
+    );
     if (billboard.current && plateGroup.current) {
       billboard.current.quaternion.copy(camera.quaternion);
       // Hold the plate at a fixed size on screen: world units per screen px
       // at its depth, from the vertical field of view.
-      overlay.current.getWorldPosition(scratch);
+      scratch.copy(top).multiplyScalar(scale).add(group.position);
       const depth = Math.max(
         0.5,
         scratch.sub(camera.position).dot(camera.getWorldDirection(forward))
@@ -530,29 +508,29 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
       const c = Math.max(0, s.crown.x);
       crown.current.visible = c > 0.01;
       crown.current.scale.setScalar(c * 1.3);
-      crown.current.position.y = -0.022 + Math.sin(s.time * 2) * 0.006;
-      crown.current.rotation.y = s.time * 0.8;
-      crown.current.rotation.z = 0.12;
     }
-
-    spring(s.bubble, mood === 'thinking' ? 1 : 0, 140, 13, dt);
     if (bubble.current) {
       const b = Math.max(0, s.bubble.x);
       bubble.current.visible = b > 0.01;
       bubble.current.scale.setScalar(b * 0.75);
-      dots.current.forEach((dot, i) => {
-        if (dot)
-          dot.position.y = Math.max(0, Math.sin(s.time * 6 - i * 0.9)) * 0.011;
-      });
+      if (bubble.current.visible && dots.current) {
+        for (let i = 0; i < DOTS; i++) {
+          const bounce = Math.max(0, Math.sin(s.time * 7 - i * 0.9)) * 0.011;
+          dotMatrix.makeTranslation(
+            0.035 + (i - 1) * 0.026,
+            bounce - 0.004,
+            0.024
+          );
+          dots.current.setMatrixAt(i, dotMatrix);
+        }
+        dots.current.instanceMatrix.needsUpdate = true;
+      }
     }
-
-    spring(s.badge, badgeKind ? 1 : 0, 160, 12, dt);
     if (badgeMesh.current) {
       const b = Math.max(0, s.badge.x);
       badgeMesh.current.visible = b > 0.01;
       badgeMesh.current.scale.setScalar(BADGE_PX * LABEL_PX * b);
     }
-    if (badgeMaterial.current) badgeMaterial.current.opacity = fade;
   });
 
   const plateHeight = plate.height * LABEL_PX;
@@ -562,13 +540,7 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
     <group ref={root} visible={false}>
       <group ref={body}>
         <group ref={lean}>
-          <mesh
-            geometry={BODY}
-            material={material}
-            castShadow
-            userData={{ casts: true }}
-            raycast={noRaycast}
-          />
+          <mesh geometry={BODY} material={material} raycast={noRaycast} />
           <mesh
             geometry={COLLAR}
             material={collarMaterial}
@@ -576,35 +548,30 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
             raycast={noRaycast}
           />
           <mesh
-            geometry={HEAD}
-            material={material}
-            position-y={HEAD_Y}
-            castShadow
-            userData={{ casts: true }}
+            geometry={MEDALLION}
+            position={[0, HEAD_Y - 0.004, HEAD_RADIUS - 0.012]}
             raycast={noRaycast}
-          />
-          <group position={[0, HEAD_Y - 0.004, HEAD_RADIUS - 0.012]}>
-            <mesh geometry={BEZEL} material={parts.brass} raycast={noRaycast} />
-            <mesh geometry={MEDALLION} position-z={0.0155} raycast={noRaycast}>
-              <meshStandardMaterial
-                ref={medallionMaterial}
-                map={medallion}
-                emissiveMap={medallion}
-                emissive="#ffffff"
-                emissiveIntensity={0.35}
-                roughness={0.35}
-                transparent={isInactive}
-                opacity={isInactive ? 0.45 : 1}
-              />
-            </mesh>
-          </group>
+          >
+            <meshLambertMaterial
+              map={medallion}
+              emissiveMap={medallion}
+              emissive="#ffffff"
+              emissiveIntensity={isInactive ? 0.1 : 0.4}
+            />
+          </mesh>
         </group>
       </group>
 
       <group ref={overlay}>
-        <group ref={crown} visible={false}>
-          <Crown parts={parts} />
-        </group>
+        <mesh
+          ref={crown}
+          geometry={CROWN}
+          material={CROWN_MATERIAL}
+          position-y={-0.022}
+          rotation-z={0.12}
+          visible={false}
+          raycast={noRaycast}
+        />
         <group ref={billboard}>
           <group ref={plateGroup}>
             <mesh
@@ -615,8 +582,8 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
               renderOrder={2}
             >
               <meshBasicMaterial
-                ref={plateMaterial}
                 map={plate.texture}
+                opacity={isInactive ? 0.6 : 1}
                 transparent
                 depthWrite={false}
                 toneMapped={false}
@@ -635,7 +602,6 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
               renderOrder={3}
             >
               <meshBasicMaterial
-                ref={badgeMaterial}
                 map={badgeMap}
                 transparent
                 depthWrite={false}
@@ -645,79 +611,20 @@ export function Pawn({ seat, role, dropDelay, isLeaving, focus }: PawnProps) {
           </group>
           <group ref={bubble} position={[0.125, -0.055, 0.05]} visible={false}>
             <mesh
-              geometry={BUBBLE_SMALL}
-              position={[-0.05, -0.05, 0]}
-              material={parts.bubble}
-              scale={0.6}
-              raycast={noRaycast}
-            />
-            <mesh
-              geometry={BUBBLE_SMALL}
-              position={[-0.035, -0.032, 0]}
-              material={parts.bubble}
-              raycast={noRaycast}
-            />
-            <mesh
               geometry={BUBBLE}
-              position={[0.035, 0, 0]}
-              material={parts.bubble}
+              material={BUBBLE_MATERIAL}
               raycast={noRaycast}
             />
-            {[0, 1, 2].map(i => (
-              <group
-                key={i}
-                position={[0.035 + (i - 1) * 0.026, -0.004, 0.024]}
-              >
-                <mesh
-                  ref={dot => {
-                    dots.current[i] = dot;
-                  }}
-                  geometry={DOT}
-                  material={parts.dot}
-                  raycast={noRaycast}
-                />
-              </group>
-            ))}
+            <instancedMesh
+              ref={dots}
+              args={[DOT, DOT_MATERIAL, DOTS]}
+              frustumCulled={false}
+              raycast={noRaycast}
+              dispose={null}
+            />
           </group>
         </group>
       </group>
-    </group>
-  );
-}
-
-// Brass crown: a band, five points with gems. The Judge's (or champion's).
-function Crown({ parts }: { parts: { gold: Material; ruby: Material } }) {
-  return (
-    <group>
-      <mesh
-        geometry={CROWN_BAND}
-        material={parts.gold}
-        position-y={0.018}
-        castShadow
-        userData={{ casts: true }}
-        raycast={noRaycast}
-      />
-      {[0, 1, 2, 3, 4].map(i => {
-        const angle = (i / 5) * Math.PI * 2;
-        return (
-          <group
-            key={i}
-            position={[Math.sin(angle) * 0.059, 0.054, Math.cos(angle) * 0.059]}
-          >
-            <mesh
-              geometry={CROWN_POINT}
-              material={parts.gold}
-              raycast={noRaycast}
-            />
-            <mesh
-              geometry={CROWN_GEM}
-              material={parts.ruby}
-              position-y={0.024}
-              raycast={noRaycast}
-            />
-          </group>
-        );
-      })}
     </group>
   );
 }

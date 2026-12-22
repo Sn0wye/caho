@@ -1,8 +1,8 @@
 import {
   CanvasTexture,
   Color,
-  RepeatWrapping,
   SRGBColorSpace,
+  type BufferGeometry,
   type Texture
 } from 'three';
 
@@ -69,23 +69,53 @@ const PIPS: Record<number, [number, number][]> = {
   ]
 };
 
-export type DieTextures = { maps: Texture[]; bumps: Texture[] };
+// Faces sit in one picture, three across and two down, so a die is one draw
+// call instead of six.
+const DIE_COLUMNS = 3;
+const DIE_ROWS = 2;
 
 /**
- * One colour map and one bump map per die face, in BoxGeometry group order.
+ * Moves the UVs of a box, one group per face, onto the die picture.
  *
  * @example
- * const { maps, bumps } = createDieTextures();
+ * const geometry = new RoundedBoxGeometry(1, 1, 1, 4, 0.1);
+ * mapDieFaces(geometry);
  */
-export function createDieTextures(): DieTextures {
+export function mapDieFaces(geometry: BufferGeometry) {
+  const uv = geometry.getAttribute('uv');
+  geometry.groups.forEach((group, face) => {
+    const column = face % DIE_COLUMNS;
+    const row = Math.floor(face / DIE_COLUMNS);
+    for (let i = group.start; i < group.start + group.count; i++) {
+      uv.setXY(
+        i,
+        (column + uv.getX(i)) / DIE_COLUMNS,
+        1 - (row + 1 - uv.getY(i)) / DIE_ROWS
+      );
+    }
+  });
+  geometry.clearGroups();
+}
+
+/**
+ * The six faces of a die, as one colour map and one bump map (see mapDieFaces).
+ *
+ * @example
+ * const { map, bump } = createDieTextures();
+ */
+export function createDieTextures(): { map: Texture; bump: Texture } {
   const size = 256;
-  const maps: Texture[] = [];
-  const bumps: Texture[] = [];
-  for (const value of DIE_FACE_VALUES) {
-    const color = canvas(size);
-    const bump = canvas(size);
-    const c = color.context;
-    const b = bump.context;
+  const color = canvas(size * DIE_COLUMNS, size * DIE_ROWS);
+  const height = canvas(size * DIE_COLUMNS, size * DIE_ROWS);
+  const c = color.context;
+  const b = height.context;
+  DIE_FACE_VALUES.forEach((value, face) => {
+    const at = [
+      (face % DIE_COLUMNS) * size,
+      Math.floor(face / DIE_COLUMNS) * size
+    ] as const;
+    c.setTransform(1, 0, 0, 1, ...at);
+    b.setTransform(1, 0, 0, 1, ...at);
 
     const base = c.createRadialGradient(
       size / 2,
@@ -133,32 +163,71 @@ export function createDieTextures(): DieTextures {
       b.arc(x, y, radius * 1.08, 0, Math.PI * 2);
       b.fill();
     }
-    maps.push(texture(color.element));
-    bumps.push(texture(bump.element, false));
-  }
-  return { maps, bumps };
+  });
+  return {
+    map: texture(color.element),
+    bump: texture(height.element, false)
+  };
 }
 
 function mix(a: string, b: string, amount: number): string {
   return `#${new Color(a).lerp(new Color(b), amount).getHexString()}`;
 }
 
-export type ChipTextures = { side: Texture; cap: Texture };
-
 const EDGE_SPOTS = 8;
 const SPOT_SHARE = 0.36;
+// The face on top, the rim's stripes in a strip under it.
+const CAP_SIZE = 256;
+const SIDE_SIZE = [512, 32] as const;
+const CHIP_PICTURE = [SIDE_SIZE[0], CAP_SIZE + SIDE_SIZE[1]] as const;
 
 /**
- * The classic clay chip: edge spots round the rim and a printed centre inlay.
+ * Moves a cylinder's UVs onto the chip picture: its side (group 0) onto the
+ * strip, its two caps onto the face.
  *
  * @example
- * const { side, cap } = createChipTextures('#5c8bd6');
+ * const geometry = new CylinderGeometry(1, 1, 0.2, 48, 1);
+ * mapChipFaces(geometry);
  */
-export function createChipTextures(color: string): ChipTextures {
+export function mapChipFaces(geometry: BufferGeometry) {
+  const uv = geometry.getAttribute('uv');
+  const [width, height] = CHIP_PICTURE;
+  // Vertices may be shared inside a group, never between groups.
+  const seen = new Set<number>();
+  geometry.groups.forEach((group, part) => {
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const vertex = geometry.index ? geometry.index.getX(i) : i;
+      if (seen.has(vertex)) continue;
+      seen.add(vertex);
+      const u = uv.getX(vertex);
+      const v = uv.getY(vertex);
+      if (part === 0) uv.setXY(vertex, u, (v * SIDE_SIZE[1]) / height);
+      else {
+        uv.setXY(
+          vertex,
+          (u * CAP_SIZE) / width,
+          (SIDE_SIZE[1] + v * CAP_SIZE) / height
+        );
+      }
+    }
+  });
+  geometry.clearGroups();
+}
+
+/**
+ * The classic clay chip: edge spots round the rim and a printed centre inlay,
+ * in one picture (see mapChipFaces).
+ *
+ * @example
+ * const map = createChipTexture('#5c8bd6');
+ */
+export function createChipTexture(color: string): Texture {
+  const picture = canvas(...CHIP_PICTURE);
   const dark = mix(color, '#000', 0.35);
 
-  const side = canvas(512, 32);
-  const s = side.context;
+  const s = picture.context;
+  s.save();
+  s.translate(0, CAP_SIZE);
   s.fillStyle = color;
   s.fillRect(0, 0, 512, 32);
   const spot = (512 / EDGE_SPOTS) * SPOT_SHARE;
@@ -173,13 +242,11 @@ export function createChipTextures(color: string): ChipTextures {
   s.fillStyle = 'rgba(0,0,0,0.18)';
   s.fillRect(0, 0, 512, 3);
   s.fillRect(0, 29, 512, 3);
-  const sideTexture = texture(side.element);
-  sideTexture.wrapS = RepeatWrapping;
+  s.restore();
 
-  const size = 256;
+  const size = CAP_SIZE;
   const r = size / 2;
-  const cap = canvas(size);
-  const c = cap.context;
+  const c = picture.context;
   c.fillStyle = color;
   c.fillRect(0, 0, size, size);
   c.translate(r, r);
@@ -225,7 +292,7 @@ export function createChipTextures(color: string): ChipTextures {
   c.textBaseline = 'middle';
   c.fillText('CAHO', 0, r * 0.02);
 
-  return { side: sideTexture, cap: texture(cap.element) };
+  return texture(picture.element);
 }
 
 /**

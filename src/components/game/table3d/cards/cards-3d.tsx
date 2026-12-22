@@ -3,18 +3,26 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { MeshBasicMaterial, type Mesh } from 'three';
+import { MeshBasicMaterial, type InstancedMesh, type Mesh } from 'three';
 import { useGame } from '@/hooks/game';
 import { useAnswerCards } from '../../table/table-judging';
 import { useHandSize, useJudge, useSeats, useStage } from '../use-table';
-import { setAnisotropy } from './art';
+import {
+  backMaterial,
+  handPrototype,
+  makeGlowMaterial,
+  setAnisotropy,
+  type CardKind
+} from './art';
 import { CardMesh } from './card-mesh';
 import { Decks } from './decks';
+import { getCardGeometry, getGlowGeometry } from './geometry';
 import { CardWorld } from './world';
 
 /**
@@ -104,11 +112,38 @@ export default function Cards3D() {
 
   return (
     <group>
+      <CardPrototypes />
       <Decks seatCount={Math.max(seats.length, 1)} />
       <HandBand world={world} />
+      <CardBacks world={world} kind="white" />
+      <CardBacks world={world} kind="black" />
       {ids.map(id => (
         <CardMesh key={id} world={world} id={id} />
       ))}
+    </group>
+  );
+}
+
+// One card of every look, never drawn: with these in the scene, the warm-up
+// builds the shaders of cards that only turn up later.
+function CardPrototypes() {
+  const glow = useMemo(makeGlowMaterial, []);
+  useEffect(() => () => glow.dispose(), [glow]);
+  return (
+    <group visible={false}>
+      <mesh
+        geometry={getCardGeometry()}
+        material={backMaterial('white')}
+        castShadow
+        receiveShadow
+        dispose={null}
+      />
+      <mesh
+        geometry={getCardGeometry()}
+        material={handPrototype()}
+        dispose={null}
+      />
+      <mesh geometry={getGlowGeometry()} material={glow} dispose={null} />
     </group>
   );
 }
@@ -141,5 +176,32 @@ function HandBand({ world }: { world: CardWorld }) {
     >
       <planeGeometry />
     </mesh>
+  );
+}
+
+// More than any Room can put on the table: ten full Hands, thirty points each.
+const MAX_BACKS = 480;
+
+// Everything face down (other Hands, played piles, trophies) in one draw call.
+// The world writes the matrices.
+function CardBacks({ world, kind }: { world: CardWorld; kind: CardKind }) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    world.backs[kind] = ref.current;
+    return () => {
+      world.backs[kind] = null;
+    };
+  }, [world, kind]);
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[getCardGeometry(), backMaterial(kind), MAX_BACKS]}
+      count={0}
+      castShadow
+      receiveShadow
+      frustumCulled={false}
+      raycast={() => undefined}
+      dispose={null}
+    />
   );
 }

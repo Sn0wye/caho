@@ -14,9 +14,9 @@ declare global {
 // Renders nothing: owns the audio engine, which wakes on the first gesture.
 export default function Sound() {
   useEffect(() => {
-    // A fresh engine per mount, so StrictMode's mount/unmount/mount is safe:
-    // the AudioContext only exists once a gesture (or a prior one) allows it.
+    // A fresh engine per mount, so StrictMode's mount/unmount/mount is safe.
     const engine = createEngine();
+    engine.prepare();
     engine.setMuted(useTable3D.getState().isMuted);
     const unlock = () => {
       engine.unlock();

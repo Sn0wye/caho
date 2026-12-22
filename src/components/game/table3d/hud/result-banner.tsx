@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Ban, Trophy } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useGame } from '@/hooks/game';
+import { GAVEL_HIT } from '../tempo';
 import type { Stage } from '../use-table';
 import { glass } from './glass';
 
@@ -22,10 +23,16 @@ export function ResultBanner({ stage }: { stage: Stage }) {
         {result && (
           <motion.div
             key={result.roundNumber}
-            initial={{ opacity: 0, y: -24, scale: 0.9 }}
+            initial={{ opacity: 0, y: -18, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
+            // Lands with the gavel.
+            transition={{
+              type: 'spring',
+              stiffness: 620,
+              damping: 30,
+              delay: isPicked ? GAVEL_HIT : 0
+            }}
             className={cn(
               glass,
               'flex items-center gap-4 rounded-3xl px-6 py-4',
@@ -57,6 +64,9 @@ export function ResultBanner({ stage }: { stage: Stage }) {
                 {isPicked
                   ? `Agora com ${score} ${score === 1 ? 'ponto' : 'pontos'}. Que orgulho... ou não.`
                   : 'O juiz sumiu ou ninguém jogou a tempo. Ninguém pontua, e o próximo juiz assume.'}
+              </p>
+              <p className="mt-1 text-xs text-zinc-500">
+                Clique na mesa para continuar
               </p>
             </div>
           </motion.div>

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CAMERA_FOV } from '../space';
 import { useTable3D } from '../store';
+import { INTRO_SECONDS, ORBIT_GLIDE, STAGE_GLIDE, VIEW_GLIDE } from '../tempo';
 import { useSeats, useStage } from '../use-table';
 import {
   bake,
@@ -21,11 +22,14 @@ import {
 } from './rig';
 import { useCameraControls } from './use-camera-controls';
 
-const INTRO_SECONDS = 2.5;
+// The slow turn around the podium, radians per second.
 const SPIN_SPEED = 0.12;
+// Where the intro starts, from the seat: a little round, higher and farther.
+const INTRO_FROM = { az: 0.9, pol: 0.5, dist: 1.2 };
+const INTRO_SKIP_GLIDE = 0.2;
 
-function easeInOut(t: number) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function easeOut(t: number) {
+  return 1 - Math.pow(1 - t, 3);
 }
 
 /**
@@ -105,7 +109,7 @@ export default function CameraRig() {
     }
 
     // Glide for views, stay close to the hand while orbiting freely.
-    const glide = view === 'free' ? 0.14 : 0.6;
+    const glide = view === 'free' ? ORBIT_GLIDE : VIEW_GLIDE;
     for (const key of CHANNELS) {
       smooth(rig.core[key], rig.goal[key], glide, delta);
     }
@@ -118,13 +122,13 @@ export default function CameraRig() {
     else rig.spin = 0;
     rig.offsetGoal.az = rig.spin;
     for (const key of CHANNELS) {
-      smooth(rig.offsets[key], rig.offsetGoal[key], 1.4, delta);
+      smooth(rig.offsets[key], rig.offsetGoal[key], STAGE_GLIDE, delta);
     }
     if (rig.spin === 0) {
       const az = rig.offsets.az;
       az.v = unwrap(az.v, 0);
     }
-    const weight = smooth(rig.weight, isSeat ? 1 : 0, 0.7, delta);
+    const weight = smooth(rig.weight, isSeat ? 1 : 0, VIEW_GLIDE, delta);
 
     // The seated camera holds still: no pointer parallax, sway or shake.
     // Anything that moves the whole frame reads as a tremor.
@@ -138,18 +142,18 @@ export default function CameraRig() {
 
     // Intro: start high and wide, orbiting, swoop into the seat.
     if (!rig.isIntroSkipped) {
-      rig.introTime += delta;
-      rig.intro.v = 1 - easeInOut(clamp(rig.introTime / INTRO_SECONDS, 0, 1));
+      if (useTable3D.getState().isOpen) rig.introTime += delta;
+      rig.intro.v = 1 - easeOut(clamp(rig.introTime / INTRO_SECONDS, 0, 1));
       rig.intro.vel = 0;
       if (rig.introTime >= INTRO_SECONDS) rig.isIntroSkipped = true;
     } else {
-      smooth(rig.intro, 0, 0.35, delta);
+      smooth(rig.intro, 0, INTRO_SKIP_GLIDE, delta);
     }
     const intro = rig.intro.v;
 
-    const az = out.az + intro * 1.6;
-    const pol = clamp(out.pol - intro * 0.6, MIN_POLAR, MAX_POLAR);
-    const dist = out.dist + intro * 1.5;
+    const az = out.az + intro * INTRO_FROM.az;
+    const pol = clamp(out.pol - intro * INTRO_FROM.pol, MIN_POLAR, MAX_POLAR);
+    const dist = out.dist + intro * INTRO_FROM.dist;
     const horizontal = dist * Math.sin(pol);
     camera.position.set(
       out.x + horizontal * Math.sin(az),

@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useState } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   CircleGeometry,
   Color,
@@ -17,19 +17,20 @@ import {
   type Texture,
   type ToneMapping
 } from 'three';
+import { shadows } from '../store';
 import { EnvMapContext } from './env-map';
 import { Lamp, LAMP_Y } from './lamp';
+import { BOUNCE, FILL } from './lighting';
 import { BAR_AMBER, NEON_PINK, NEON_TEAL, Room, ROOM_HALF } from './room';
-import { Table } from './table';
+import { StaticBatch } from './static-batch';
+import { Table, TableBase } from './table';
 
 const BACKGROUND = '#07060a';
-const HAZE = '#0b0910';
 // What glossy objects from other layers get from the room's reflections.
 const SHARED_ENV_INTENSITY = 0.6;
 
 // Neutral (Khronos PBR) tone mapping leaves everything below ~0.8 untouched,
-// so white cards stay white instead of ACES-grey; the post layer uses the
-// same curve when it takes over.
+// so white cards stay white instead of ACES-grey.
 function RendererSetup() {
   const gl = useThree(state => state.gl);
   useLayoutEffect(() => {
@@ -48,13 +49,19 @@ function RendererSetup() {
     gl.shadowMap.enabled = true;
     // Three folded soft PCF into PCF + shadow.radius.
     gl.shadowMap.type = PCFShadowMap;
+    // Redrawn only when something that casts one has moved.
+    gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
     return () => {
       gl.toneMapping = previous.toneMapping;
       gl.toneMappingExposure = previous.exposure;
       gl.shadowMap.type = previous.shadowType;
+      gl.shadowMap.autoUpdate = true;
     };
   }, [gl]);
+  useFrame(() => {
+    if (shadows.take()) gl.shadowMap.needsUpdate = true;
+  });
   return null;
 }
 
@@ -177,25 +184,21 @@ export default function Environment3D() {
     <EnvMapContext value={envMap}>
       <RendererSetup />
       <color attach="background" args={[BACKGROUND]} />
-      <fogExp2 attach="fog" args={[HAZE, 0.025]} />
-
-      {/* Warm-neutral fill: lifts the panelling, floor and props out of
-          the black without tinting what sits on the table. */}
-      <hemisphereLight args={['#5a4a46', '#1c1412', 1.9]} />
-      {/* The lamp's light bounced off the felt and the players: the only
-          thing that reaches the backs of held cards and the pawns' fronts,
-          which face the centre and away from the spot. */}
+      <hemisphereLight args={[FILL.sky, FILL.ground, FILL.intensity]} />
       <pointLight
-        position={[0, 0.95, 0]}
-        color="#ffd9b0"
-        intensity={0.55}
-        distance={3.2}
-        decay={1.6}
+        position={BOUNCE.position}
+        color={BOUNCE.color}
+        intensity={BOUNCE.intensity}
+        distance={BOUNCE.distance}
+        decay={BOUNCE.decay}
       />
-
       <Lamp />
       <Table />
-      <Room />
+      {/* Remade once the reflections exist: its metal keeps a copy. */}
+      <StaticBatch key={envMap?.uuid}>
+        <Room />
+        <TableBase />
+      </StaticBatch>
     </EnvMapContext>
   );
 }

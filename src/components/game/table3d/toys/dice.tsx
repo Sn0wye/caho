@@ -3,51 +3,51 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RigidBody, RoundCuboidCollider } from '@react-three/rapier';
-import { MeshPhysicalMaterial, type Sprite, type Texture } from 'three';
+import { MeshStandardMaterial, type Sprite, type Texture } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Vec3 } from '../space';
 import type { ToySpot } from './toy-spots';
-import { createDieLabels, createDieTextures } from './toy-textures';
+import {
+  createDieLabels,
+  createDieTextures,
+  mapDieFaces
+} from './toy-textures';
 import { useToy } from './use-toy';
 
 const SIZE = 0.066;
 const BEVEL = 0.0085;
 // How long a rolled value stays up, seconds.
-const LABEL_SECONDS = 1.9;
+const LABEL_SECONDS = 1.1;
+const POP_SECONDS = 0.14;
 
 type DieAssets = {
   geometry: RoundedBoxGeometry;
-  materials: MeshPhysicalMaterial[];
+  material: MeshStandardMaterial;
   labels: Texture[];
 };
 
 function useDieAssets(): DieAssets {
   const assets = useMemo(() => {
-    const { maps, bumps } = createDieTextures();
+    const { map, bump } = createDieTextures();
+    const geometry = new RoundedBoxGeometry(SIZE, SIZE, SIZE, 4, BEVEL);
+    mapDieFaces(geometry);
     return {
-      geometry: new RoundedBoxGeometry(SIZE, SIZE, SIZE, 4, BEVEL),
-      materials: maps.map(
-        (map, index) =>
-          new MeshPhysicalMaterial({
-            map,
-            bumpMap: bumps[index],
-            bumpScale: 1.2,
-            roughness: 0.32,
-            clearcoat: 0.7,
-            clearcoatRoughness: 0.18
-          })
-      ),
+      geometry,
+      material: new MeshStandardMaterial({
+        map,
+        bumpMap: bump,
+        bumpScale: 1.2,
+        roughness: 0.22
+      }),
       labels: createDieLabels()
     };
   }, []);
   useEffect(
     () => () => {
       assets.geometry.dispose();
-      for (const material of assets.materials) {
-        material.map?.dispose();
-        material.bumpMap?.dispose();
-        material.dispose();
-      }
+      assets.material.map?.dispose();
+      assets.material.bumpMap?.dispose();
+      assets.material.dispose();
       for (const label of assets.labels) label.dispose();
     },
     [assets]
@@ -95,7 +95,6 @@ function Die({
       const sprite = label.current;
       if (!sprite) return;
       sprite.material.map = assets.labels[value - 1];
-      sprite.material.needsUpdate = true;
       shownFor.current = 0;
     };
     return () => {
@@ -117,7 +116,7 @@ function Die({
     if (!body) return;
     const position = body.translation();
     // Pops up with a little overshoot, floats, fades.
-    const pop = Math.min(t / 0.22, 1);
+    const pop = Math.min(t / POP_SECONDS, 1);
     const overshoot = 1 + Math.sin(pop * Math.PI) * 0.18;
     sprite.visible = true;
     sprite.position.set(
@@ -126,7 +125,7 @@ function Die({
       position.z
     );
     sprite.scale.setScalar(0.085 * pop * overshoot);
-    sprite.material.opacity = Math.min(1, (LABEL_SECONDS - t) / 0.5);
+    sprite.material.opacity = Math.min(1, (LABEL_SECONDS - t) / 0.2);
   });
 
   return (
@@ -150,12 +149,18 @@ function Die({
           castShadow
           receiveShadow
           geometry={assets.geometry}
-          material={assets.materials}
+          material={assets.material}
           {...handlers}
         />
       </RigidBody>
       <sprite ref={label} visible={false} renderOrder={20}>
-        <spriteMaterial transparent depthTest={false} depthWrite={false} />
+        {/* A picture from the start: adding one later is a new shader. */}
+        <spriteMaterial
+          map={assets.labels[0]}
+          transparent
+          depthTest={false}
+          depthWrite={false}
+        />
       </sprite>
     </>
   );

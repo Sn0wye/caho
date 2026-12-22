@@ -4,27 +4,25 @@
 export type Noises = {
   white: AudioBuffer;
   pink: AudioBuffer;
-  brown: AudioBuffer;
 };
 
+const NOISE_RATE = 44100;
+
 /**
- * Two-second mono noise buffers, made once per context.
- * @example const noises = makeNoises(ctx);
+ * One-second mono noise buffers. They need no context, and any may play them.
+ * @example const noises = makeNoises();
  */
-export function makeNoises(ctx: BaseAudioContext): Noises {
-  const length = Math.floor(ctx.sampleRate * 2);
-  const make = () => ctx.createBuffer(1, length, ctx.sampleRate);
+export function makeNoises(): Noises {
+  const length = NOISE_RATE;
+  const make = () => new AudioBuffer({ length, sampleRate: NOISE_RATE });
   const white = make();
   const pink = make();
-  const brown = make();
   const w = white.getChannelData(0);
   const p = pink.getChannelData(0);
-  const b = brown.getChannelData(0);
-  // Paul Kellet's economy pink filter; brown is a leaky integrator.
+  // Paul Kellet's economy pink filter.
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
-  let last = 0;
   for (let i = 0; i < length; i++) {
     const x = Math.random() * 2 - 1;
     w[i] = x;
@@ -32,10 +30,8 @@ export function makeNoises(ctx: BaseAudioContext): Noises {
     b1 = 0.963 * b1 + x * 0.2965164;
     b2 = 0.57 * b2 + x * 1.0526913;
     p[i] = (b0 + b1 + b2 + x * 0.1848) * 0.2;
-    last = (last + 0.02 * x) / 1.02;
-    b[i] = last * 3.5;
   }
-  return { white, pink, brown };
+  return { white, pink };
 }
 
 export type Voice = {

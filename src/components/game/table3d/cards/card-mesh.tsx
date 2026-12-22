@@ -26,7 +26,10 @@ export function CardMesh({ world, id }: CardMeshProps) {
     const entity = world.entities.get(id);
     if (!mesh || !entity) return;
     entity.mesh = mesh;
+    // Placed by the world only while it glows.
+    glowRef.current?.updateMatrix();
     entity.glowMesh = glowRef.current;
+    entity.isPlaced = false;
     mesh.userData.cardId = id;
     // A Hand card rides the camera: re-resolve it against the camera as it
     // is at render time, whichever layer moved it last this frame.
@@ -70,6 +73,7 @@ export function CardMesh({ world, id }: CardMeshProps) {
         ref={glowRef}
         geometry={getGlowGeometry()}
         position={[0, 0, -CARD_THICKNESS * 1.5]}
+        matrixAutoUpdate={false}
         visible={false}
         renderOrder={-1}
         raycast={() => undefined}

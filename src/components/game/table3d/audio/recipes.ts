@@ -1,28 +1,57 @@
 // One sound recipe per FxEvent. Each schedules sources on a Voice starting at
 // `t` and returns nothing: all gains are written to sit well under full scale
 // (the master limiter handles pile-ups). Tune numbers here.
+//
+// Three families, so the table sounds like one place:
+//   paper   cards: dry, bright, under a tenth of a second
+//   wood    gavel, thumps, clicks: low and dry
+//   mallet  whatever the game says: notes from one pentatonic scale, so any
+//           two that overlap still agree
+// Nothing that answers a Player's own click lasts longer than the move it goes
+// with, and progress is something you hear: answers turning up, plays coming
+// in and the last seconds all climb the scale.
 import type { FxEvent } from '../store';
+import { GAVEL_HIT } from '../tempo';
 import { noise, rnd, tone, type Voice } from './synth';
 
 type Of<T extends FxEvent['type']> = Extract<FxEvent, { type: T }>;
 
-// Equal-tempered helper so fanfares read as notes, not magic numbers.
-const note = (semitonesFromA4: number) => 440 * 2 ** (semitonesFromA4 / 12);
-const C5 = note(-9);
-const E5 = note(-5);
-const G5 = note(-2);
-const C6 = note(3);
-const E6 = note(7);
-const G6 = note(10);
+const C5 = 523.25;
+const PENTATONIC = [0, 2, 4, 7, 9];
 
-/** Warm plucked bell: triangle body, octave, and a quiet inharmonic partial. */
-function pluck(voice: Voice, t: number, f: number, g: number, dur: number) {
-  tone(voice, { t, f, dur, g, type: 'triangle', attack: 0.004 });
-  tone(voice, { t, f: f * 2, dur: dur * 0.55, g: g * 0.35 });
-  tone(voice, { t, f: f * 2.76, dur: dur * 0.25, g: g * 0.1 });
+/**
+ * Note `step` of the C major pentatonic from C5; negative steps go below.
+ *
+ * @example
+ * scale(0); // C5
+ * scale(5); // C6
+ */
+function scale(step: number): number {
+  const octave = Math.floor(step / PENTATONIC.length);
+  const degree = PENTATONIC[step - octave * PENTATONIC.length];
+  return C5 * 2 ** (octave + degree / 12);
 }
 
-/** A rapid accelerating train of tiny ticks; returns when it ends. */
+/** A soft wooden bar: round body, a short bright partial, the mallet's tap. */
+function mallet(voice: Voice, t: number, f: number, g: number, dur = 0.22) {
+  tone(voice, { t, f, dur, g, attack: 0.002 });
+  tone(voice, { t, f: f * 3.93, dur: dur * 0.22, g: g * 0.22 });
+  noise(voice, {
+    t,
+    dur: 0.008,
+    g: g * 0.35,
+    filter: { type: 'bandpass', f: 2600, q: 0.9 }
+  });
+}
+
+/** Brighter and longer than a mallet, for fanfares. */
+function bell(voice: Voice, t: number, f: number, g: number, dur: number) {
+  tone(voice, { t, f, dur, g, type: 'triangle', attack: 0.003 });
+  tone(voice, { t, f: f * 2, dur: dur * 0.5, g: g * 0.32 });
+  tone(voice, { t, f: f * 2.76, dur: dur * 0.18, g: g * 0.1 });
+}
+
+/** A quick, accelerating train of paper ticks; returns when it ends. */
 function riffle(
   voice: Voice,
   t: number,
@@ -34,304 +63,282 @@ function riffle(
   for (let i = 0; i < count; i++) {
     noise(voice, {
       t: at,
-      dur: 0.012,
-      g: g * (0.7 + 0.3 * (i / count)) * rnd(0.8, 1.1),
-      filter: { type: 'bandpass', f: 3200 + i * 60, q: 1.4 }
+      dur: 0.011,
+      g: g * (0.7 + 0.3 * (i / count)) * rnd(0.85, 1.1),
+      filter: { type: 'bandpass', f: 3000 + i * 110, q: 1.4 }
     });
-    at += gap * 0.92 ** i * rnd(0.85, 1.15);
+    at += gap * 0.94 ** i * rnd(0.9, 1.1);
   }
   return at;
 }
 
+/** Something soft landing on felt. */
+function thump(voice: Voice, t: number, g: number, f = 170) {
+  tone(voice, { t, f, f2: f * 0.45, dur: 0.09, g });
+  noise(voice, {
+    t,
+    dur: 0.03,
+    g: g * 0.4,
+    filter: { type: 'lowpass', f: 1100 }
+  });
+}
+
+// --- Paper -----------------------------------------------------------------
+
 function cardDeal(voice: Voice, t: number) {
   noise(voice, {
     t,
-    dur: 0.11,
+    dur: 0.06,
     g: 0.15,
-    attack: 0.02,
+    attack: 0.012,
     kind: 'pink',
-    filter: { type: 'bandpass', f: 2200, f2: 6500, q: 0.8 }
+    filter: { type: 'bandpass', f: 2400, f2: 6200, q: 0.8 }
   });
   noise(voice, {
-    t: t + 0.1,
-    dur: 0.03,
-    g: 0.14,
-    filter: { type: 'highpass', f: 2500 }
+    t: t + 0.055,
+    dur: 0.018,
+    g: 0.12,
+    filter: { type: 'highpass', f: 2600 }
   });
-  tone(voice, { t: t + 0.1, f: 230, f2: 120, dur: 0.06, g: 0.13 });
+  tone(voice, { t: t + 0.055, f: 220, f2: 120, dur: 0.045, g: 0.1 });
 }
 
 function cardSlide(voice: Voice, t: number) {
   noise(voice, {
     t,
-    dur: 0.24,
+    dur: 0.12,
     g: 0.2,
-    attack: 0.06,
+    attack: 0.025,
     kind: 'pink',
-    filter: { type: 'bandpass', f: 1900, f2: 800, q: 1.1 }
-  });
-  noise(voice, {
-    t,
-    dur: 0.2,
-    g: 0.05,
-    attack: 0.08,
-    filter: { type: 'highpass', f: 5000 }
+    filter: { type: 'bandpass', f: 2100, f2: 900, q: 1 }
   });
 }
 
-function cardFlip(voice: Voice, t: number) {
+function cardFlip(voice: Voice, t: number, e: Of<'card-flip'>) {
   noise(voice, {
     t,
-    dur: 0.03,
-    g: 0.35,
+    dur: 0.022,
+    g: 0.2,
     filter: { type: 'highpass', f: 2800 }
   });
-  tone(voice, { t, f: 1900, f2: 800, dur: 0.035, g: 0.08, type: 'triangle' });
-  for (let i = 0; i < 3; i++) {
-    noise(voice, {
-      t: t + 0.035 + i * 0.022,
-      dur: 0.012,
-      g: 0.12 * 0.6 ** i,
-      filter: { type: 'bandpass', f: 4500, q: 1.5 }
-    });
-  }
+  noise(voice, {
+    t: t + 0.028,
+    dur: 0.012,
+    g: 0.1,
+    filter: { type: 'bandpass', f: 4500, q: 1.5 }
+  });
+  // Each answer turning up is one note higher than the one before.
+  if (e.beat !== undefined) mallet(voice, t, scale(e.beat - 2), 0.1, 0.18);
 }
 
 function cardHover(voice: Voice, t: number) {
-  tone(voice, { t, f: 1500, f2: 1200, dur: 0.02, g: 0.035 });
   noise(voice, {
     t,
-    dur: 0.014,
-    g: 0.04,
-    filter: { type: 'bandpass', f: 3600, q: 1 }
+    dur: 0.012,
+    g: 0.045,
+    filter: { type: 'bandpass', f: 3400, q: 1.1 }
   });
 }
 
 function cardSelect(voice: Voice, t: number) {
-  tone(voice, { t, f: 190, f2: 68, dur: 0.14, g: 0.42 });
+  tone(voice, { t, f: 260, f2: 110, dur: 0.07, g: 0.28 });
   noise(voice, {
     t,
-    dur: 0.05,
-    g: 0.2,
-    filter: { type: 'lowpass', f: 900 }
-  });
-  noise(voice, {
-    t: t + 0.012,
-    dur: 0.07,
-    g: 0.1,
-    filter: { type: 'bandpass', f: 4000, q: 0.9 }
+    dur: 0.03,
+    g: 0.18,
+    filter: { type: 'bandpass', f: 2800, q: 0.8 }
   });
 }
+
+// --- Toys ------------------------------------------------------------------
 
 function toyHit(voice: Voice, t: number, e: Of<'toy-hit'>) {
   const s = Math.min(1, Math.max(0, e.strength));
   if (e.toy === 'die') {
-    const g = 0.08 + 0.4 * s;
+    const g = 0.06 + 0.22 * s;
     const base = rnd(1300, 1700);
-    noise(voice, {
-      t,
-      dur: 0.014,
-      g,
-      filter: { type: 'highpass', f: 3000 }
-    });
-    noise(voice, {
-      t,
-      dur: 0.035,
-      g: g * 0.5,
-      filter: { type: 'bandpass', f: 1800, q: 4 }
-    });
-    [1, 1.62, 2.31, 3.4].forEach((ratio, i) =>
+    noise(voice, { t, dur: 0.012, g, filter: { type: 'highpass', f: 3000 } });
+    [1, 1.62, 2.31].forEach((ratio, i) =>
       tone(voice, {
         t,
         f: base * ratio,
-        dur: 0.05 - i * 0.008,
-        g: g * 0.3 * 0.7 ** i
+        dur: 0.042 - i * 0.008,
+        g: g * 0.32 * 0.7 ** i
       })
     );
   } else if (e.toy === 'chip') {
-    const g = 0.06 + 0.3 * s;
+    const g = 0.04 + 0.16 * s;
     const base = rnd(2900, 3300);
     [1, 1.51, 2.27].forEach((ratio, i) =>
       tone(voice, {
         t,
         f: base * ratio,
         detune: rnd(-12, 12),
-        dur: 0.14 - i * 0.04,
+        dur: 0.09 - i * 0.025,
         g: g * 0.5 ** i
       })
     );
     noise(voice, {
       t,
-      dur: 0.01,
+      dur: 0.009,
       g: g * 0.6,
       filter: { type: 'highpass', f: 4500 }
     });
   } else if (s < 0.7) {
-    tone(voice, { t, f: 160, f2: 60, dur: 0.13, g: 0.1 + 0.4 * s });
-    noise(voice, {
-      t,
-      dur: 0.05,
-      g: 0.08 + 0.2 * s,
-      filter: { type: 'lowpass', f: 700 }
-    });
+    thump(voice, t, 0.1 + 0.34 * s, 150);
   } else {
     // Rubber squeak: a quick upward chirp through a lowpass.
     tone(voice, {
       t,
       f: 700,
       f2: 1500,
-      dur: 0.13,
+      dur: 0.11,
       g: 0.12,
       type: 'sawtooth',
-      attack: 0.01,
+      attack: 0.008,
       filter: { type: 'lowpass', f: 2400, q: 3 }
     });
-    tone(voice, { t, f: 150, f2: 70, dur: 0.1, g: 0.25 });
+    thump(voice, t, 0.2, 150);
   }
 }
 
 function toyGrab(voice: Voice, t: number) {
   noise(voice, {
     t,
-    dur: 0.014,
+    dur: 0.012,
     g: 0.1,
     filter: { type: 'bandpass', f: 3000, q: 1.2 }
   });
-  tone(voice, { t, f: 900, f2: 700, dur: 0.025, g: 0.05 });
+  tone(voice, { t, f: 900, f2: 700, dur: 0.022, g: 0.05 });
 }
 
+// --- The room --------------------------------------------------------------
+
 function playerJoin(voice: Voice, t: number) {
-  tone(voice, { t, f: 280, f2: 720, sweep: 0.06, dur: 0.16, g: 0.26 });
-  tone(voice, { t, f: 560, f2: 1440, sweep: 0.06, dur: 0.08, g: 0.05 });
+  tone(voice, { t, f: 300, f2: 700, sweep: 0.05, dur: 0.09, g: 0.2 });
+  mallet(voice, t + 0.05, scale(2), 0.13, 0.16);
 }
 
 function playerReady(voice: Voice, t: number) {
-  tone(voice, { t, f: 660, dur: 0.14, g: 0.2, type: 'triangle' });
-  tone(voice, { t: t + 0.08, f: 880, dur: 0.18, g: 0.2, type: 'triangle' });
+  mallet(voice, t, scale(1), 0.16, 0.12);
+  mallet(voice, t + 0.06, scale(3), 0.18, 0.18);
 }
 
-function playerPlayed(voice: Voice, t: number) {
-  tone(voice, { t, f: 130, f2: 52, dur: 0.16, g: 0.45 });
-  noise(voice, {
-    t,
-    dur: 0.06,
-    g: 0.28,
-    filter: { type: 'lowpass', f: 1300 }
-  });
-  noise(voice, {
-    t,
-    dur: 0.09,
-    g: 0.14,
-    kind: 'pink',
-    filter: { type: 'bandpass', f: 3500, q: 0.8 }
-  });
-}
-
-function gameStart(voice: Voice, t: number) {
-  const end = riffle(voice, t, 22, 0.07, 0.11);
-  tone(voice, { t: end + 0.03, f: 150, f2: 80, dur: 0.1, g: 0.25 });
-  noise(voice, {
-    t: end + 0.03,
-    dur: 0.03,
-    g: 0.2,
-    filter: { type: 'lowpass', f: 1500 }
-  });
-}
-
-function roundStart(voice: Voice, t: number) {
-  const end = riffle(voice, t, 8, 0.05, 0.12);
-  pluck(voice, end + 0.02, note(7 - 12), 0.12, 0.5);
-}
-
-function judgingStart(voice: Voice, t: number) {
-  noise(voice, {
-    t,
-    dur: 0.95,
-    g: 0.15,
-    shape: 'swell',
-    kind: 'pink',
-    filter: { type: 'bandpass', f: 400, f2: 2600, q: 1 }
-  });
-  // Drum-roll-ish ticks that tighten and grow, then a stop.
-  let at = t;
-  for (let i = 0; i < 14; i++) {
-    noise(voice, {
-      t: at,
-      dur: 0.04,
-      g: 0.04 + 0.07 * (i / 14),
-      filter: { type: 'lowpass', f: 700 }
-    });
-    at += 0.075 * 0.94 ** i;
-  }
-  tone(voice, { t: t + 0.98, f: 100, f2: 50, dur: 0.2, g: 0.28 });
-  noise(voice, {
-    t: t + 0.98,
-    dur: 0.03,
-    g: 0.18,
-    filter: { type: 'bandpass', f: 2500, q: 1 }
-  });
-}
-
-function roundWon(voice: Voice, t: number, e: Of<'round-won'>) {
-  const notes = e.isSelf ? [C5, E5, G5, C6, E6] : [C5, E5, G5, C6];
-  const g = e.isSelf ? 0.26 : 0.18;
-  notes.forEach((f, i) =>
-    pluck(voice, t + i * 0.085, f, g, i === notes.length - 1 ? 0.75 : 0.35)
-  );
-  if (e.isSelf) {
-    voice.setWet(0.3);
-    pluck(voice, t + notes.length * 0.085, G6, g * 0.7, 0.5);
-  }
-}
-
-function roundAborted(voice: Voice, t: number) {
-  const muted = { type: 'lowpass', f: 900, f2: 350, q: 1.5 } as const;
-  tone(voice, {
-    t,
-    f: 392,
-    f2: 360,
-    dur: 0.3,
-    g: 0.22,
-    type: 'sawtooth',
-    attack: 0.02,
-    filter: muted
-  });
-  tone(voice, {
-    t: t + 0.3,
-    f: 330,
-    f2: 262,
-    dur: 0.5,
-    g: 0.22,
-    type: 'sawtooth',
-    attack: 0.02,
-    filter: muted
-  });
-}
-
-function gameEnd(voice: Voice, t: number, e: Of<'game-end'>) {
-  const win = e.isSelfWinner;
-  const run = win ? [C5, E5, G5, C6, E6, G6] : [C5, E5, G5];
-  const g = win ? 0.14 : 0.13;
-  run.forEach((f, i) => pluck(voice, t + i * 0.1, f, g, 0.4));
-  const chordAt = t + run.length * 0.1 + 0.05;
-  const chord = win ? [C5, E5, G5, C6] : [C5, G5, C6];
-  // Strummed, so the notes don't stack into one peak.
-  chord.forEach((f, i) =>
-    pluck(voice, chordAt + i * 0.018, f, g * 0.38, win ? 1.4 : 0.9)
-  );
-  voice.setWet(win ? 0.32 : 0.22);
-  // A glint on top of the chord.
-  if (win) pluck(voice, chordAt + 0.08, C6 * 2, g * 0.25, 0.6);
+function playerPlayed(voice: Voice, t: number, e: Of<'player-played'>) {
+  thump(voice, t, 0.28);
+  // One note higher per Player in, up to the last one.
+  mallet(voice, t + 0.01, scale(e.count - 3), 0.1, 0.16);
 }
 
 function uiClick(voice: Voice, t: number) {
   noise(voice, {
     t,
-    dur: 0.014,
+    dur: 0.01,
     g: 0.09,
     filter: { type: 'bandpass', f: 2500, q: 1 }
   });
-  tone(voice, { t, f: 1100, f2: 700, dur: 0.02, g: 0.07 });
+  tone(voice, { t, f: 1000, f2: 640, dur: 0.02, g: 0.08 });
+}
+
+// The last seconds of this Player's own turn, higher as they run out.
+function tick(voice: Voice, t: number, e: Of<'tick'>) {
+  const urgency = Math.max(0, 5 - e.secondsLeft);
+  mallet(voice, t, scale(urgency), 0.13 + urgency * 0.015, 0.09);
+}
+
+// --- The Round -------------------------------------------------------------
+
+function gameStart(voice: Voice, t: number) {
+  const end = riffle(voice, t, 11, 0.034, 0.12);
+  thump(voice, end, 0.26);
+  mallet(voice, end, scale(0), 0.15, 0.2);
+  mallet(voice, end + 0.07, scale(3), 0.17, 0.28);
+}
+
+function roundStart(voice: Voice, t: number, e: Of<'round-start'>) {
+  const end = riffle(voice, t, 5, 0.026, 0.11);
+  mallet(voice, end, scale(-2), 0.14, 0.2);
+  // The Judge gets the bench: a tap of wood under the note.
+  if (e.isJudge) wood(voice, end + 0.08, 0.2);
+}
+
+function judgingStart(voice: Voice, t: number, e: Of<'judging-start'>) {
+  // The answers being swept to the middle, then a beat of suspense.
+  noise(voice, {
+    t,
+    dur: 0.24,
+    g: 0.16,
+    shape: 'swell',
+    kind: 'pink',
+    filter: { type: 'bandpass', f: 600, f2: 2800, q: 1 }
+  });
+  thump(voice, t + 0.24, 0.26, 130);
+  if (!e.isJudge) return;
+  // Their move: a call, a fourth up.
+  mallet(voice, t + 0.24, scale(3), 0.13, 0.12);
+  mallet(voice, t + 0.31, scale(5), 0.15, 0.2);
+}
+
+/** Hard wood on wood. */
+function wood(voice: Voice, t: number, g: number) {
+  noise(voice, {
+    t,
+    dur: 0.012,
+    g: g * 0.7,
+    filter: { type: 'bandpass', f: 2200, q: 0.8 }
+  });
+  tone(voice, { t, f: 210, f2: 120, dur: 0.1, g });
+  [520, 1130, 1790].forEach((f, i) =>
+    tone(voice, { t, f, dur: 0.06 - i * 0.014, g: g * 0.4 * 0.6 ** i })
+  );
+}
+
+function gavel(voice: Voice, t: number, e: Of<'gavel'>) {
+  voice.setWet(0.34);
+  wood(voice, t, e.strike === 0 ? 0.32 : 0.38);
+}
+
+function roundWon(voice: Voice, t: number, e: Of<'round-won'>) {
+  // Rises out of the gavel's hit.
+  const at = t + GAVEL_HIT + 0.03;
+  const run = e.isSelf ? [0, 2, 3, 5] : [0, 2, 3];
+  const g = e.isSelf ? 0.2 : 0.14;
+  run.forEach((step, i) => bell(voice, at + i * 0.058, scale(step), g, 0.2));
+  const last = at + run.length * 0.058;
+  bell(voice, last, scale(e.isSelf ? 7 : 5), g * 1.1, e.isSelf ? 0.6 : 0.42);
+  if (!e.isSelf) return;
+  voice.setWet(0.28);
+  // This Player's own point: the chord under it, and a glint on top.
+  [0, 2, 3].forEach((step, i) =>
+    bell(voice, last + i * 0.012, scale(step), g * 0.4, 0.5)
+  );
+  bell(voice, last + 0.09, scale(10), g * 0.35, 0.4);
+}
+
+function roundAborted(voice: Voice, t: number) {
+  // Two notes down: a shrug, not a punishment.
+  mallet(voice, t, scale(1), 0.17, 0.14);
+  mallet(voice, t + 0.11, scale(-3), 0.2, 0.26);
+  thump(voice, t + 0.11, 0.16, 140);
+}
+
+function gameEnd(voice: Voice, t: number, e: Of<'game-end'>) {
+  const win = e.isSelfWinner;
+  const run = win ? [0, 2, 3, 5, 7, 8] : [0, 2, 3, 5];
+  const g = win ? 0.15 : 0.13;
+  run.forEach((step, i) => bell(voice, t + i * 0.066, scale(step), g, 0.24));
+  const at = t + run.length * 0.066 + 0.03;
+  thump(voice, at, 0.3);
+  // Strummed, so the notes don't stack into one peak.
+  const chord = win ? [0, 2, 3, 5, 7] : [0, 3, 5];
+  chord.forEach((step, i) =>
+    bell(voice, at + i * 0.014, scale(step), g * 0.42, win ? 1.05 : 0.7)
+  );
+  voice.setWet(win ? 0.3 : 0.22);
+  if (!win) return;
+  [10, 12].forEach((step, i) =>
+    bell(voice, at + 0.12 + i * 0.09, scale(step), g * 0.28, 0.4)
+  );
 }
 
 /**
@@ -346,7 +353,7 @@ export function renderEvent(voice: Voice, t: number, event: FxEvent) {
     case 'card-slide':
       return cardSlide(voice, t);
     case 'card-flip':
-      return cardFlip(voice, t);
+      return cardFlip(voice, t, event);
     case 'card-hover':
       return cardHover(voice, t);
     case 'card-select':
@@ -362,17 +369,21 @@ export function renderEvent(voice: Voice, t: number, event: FxEvent) {
     case 'game-start':
       return gameStart(voice, t);
     case 'round-start':
-      return roundStart(voice, t);
+      return roundStart(voice, t, event);
     case 'player-played':
-      return playerPlayed(voice, t);
+      return playerPlayed(voice, t, event);
     case 'judging-start':
-      return judgingStart(voice, t);
+      return judgingStart(voice, t, event);
+    case 'gavel':
+      return gavel(voice, t, event);
     case 'round-won':
       return roundWon(voice, t, event);
     case 'round-aborted':
       return roundAborted(voice, t);
     case 'game-end':
       return gameEnd(voice, t, event);
+    case 'tick':
+      return tick(voice, t, event);
     case 'ui-click':
       return uiClick(voice, t);
     default: {
@@ -382,16 +393,19 @@ export function renderEvent(voice: Voice, t: number, event: FxEvent) {
   }
 }
 
-// Musical events keep their pitch; effects get a little random detune.
-const MUSICAL = new Set<FxEvent['type']>([
-  'player-ready',
-  'round-start',
-  'round-won',
-  'round-aborted',
-  'game-end'
+// Whatever carries a note keeps its pitch; effects get a little random detune.
+const EFFECTS = new Set<FxEvent['type']>([
+  'card-deal',
+  'card-slide',
+  'card-hover',
+  'card-select',
+  'toy-hit',
+  'toy-grab',
+  'gavel',
+  'ui-click'
 ]);
 
 /** Pitch jitter amount for an event type (fraction, e.g. 0.05 = ±5%). */
 export function pitchJitter(type: FxEvent['type']) {
-  return MUSICAL.has(type) ? 0.008 : 0.05;
+  return EFFECTS.has(type) ? 0.05 : 0;
 }

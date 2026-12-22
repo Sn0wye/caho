@@ -5,9 +5,11 @@ import {
   CanvasTexture,
   Color,
   MeshBasicMaterial,
-  MeshStandardMaterial,
+  MeshLambertMaterial,
+  NoBlending,
   RepeatWrapping,
-  SRGBColorSpace
+  SRGBColorSpace,
+  Texture
 } from 'three';
 
 // Everything drawn on a card: canvas textures (face, back, deck sides, glow)
@@ -27,8 +29,6 @@ export type CardKind = 'white' | 'black';
 export type FaceSpec =
   | { kind: 'white'; text: string }
   | { kind: 'black'; text: string; answers: string[] }
-  | { kind: 'white-blank' }
-  | { kind: 'black-blank' }
   // A card nobody here may read: its face shows the back's design too, so a
   // neighbour's fan seen from the side gives nothing away.
   | { kind: 'hidden'; card: CardKind };
@@ -47,8 +47,6 @@ export function faceKey(spec: FaceSpec): string {
       return `b:${spec.text}\u0000${spec.answers.join('\u0000')}`;
     case 'hidden':
       return `hidden:${spec.card}`;
-    default:
-      return spec.kind;
   }
 }
 
@@ -446,38 +444,36 @@ function drawFace(ctx: CanvasRenderingContext2D, spec: FaceSpec) {
     drawBack(ctx, spec.card);
     return;
   }
-  const isBlack = spec.kind === 'black' || spec.kind === 'black-blank';
+  const isBlack = spec.kind === 'black';
   const ink = isBlack ? PAPER : INK;
   const paper = isBlack ? NIGHT : PAPER;
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  if (spec.kind === 'white' || spec.kind === 'black') {
-    const runs =
-      spec.kind === 'white'
-        ? [{ text: spec.text, kind: 'plain' as const }]
-        : blackRuns(spec.text, spec.answers);
-    const layout = fitRuns(
-      ctx,
-      runs,
-      textBox,
-      spec.kind === 'white' ? 88 : 76,
-      spec.kind === 'white' ? 38 : 30
-    );
-    // Like the DOM cards: white text sits at the top, black is centred.
-    const top =
-      spec.kind === 'black'
-        ? PAD +
-          Math.max(
-            0,
-            (textBox.height - layout.lines.length * layout.lineHeight) / 2.4
-          )
-        : PAD;
-    drawLayout(ctx, layout, PAD, top, {
-      text: ink,
-      answerText: INK,
-      answerFill: PAPER
-    });
-  }
+  const runs =
+    spec.kind === 'white'
+      ? [{ text: spec.text, kind: 'plain' as const }]
+      : blackRuns(spec.text, spec.answers);
+  const layout = fitRuns(
+    ctx,
+    runs,
+    textBox,
+    spec.kind === 'white' ? 88 : 76,
+    spec.kind === 'white' ? 38 : 30
+  );
+  // Like the DOM cards: white text sits at the top, black is centred.
+  const top =
+    spec.kind === 'black'
+      ? PAD +
+        Math.max(
+          0,
+          (textBox.height - layout.lines.length * layout.lineHeight) / 2.4
+        )
+      : PAD;
+  drawLayout(ctx, layout, PAD, top, {
+    text: ink,
+    answerText: INK,
+    answerFill: PAPER
+  });
   drawFooter(ctx, ink, paper);
 }
 
@@ -542,11 +538,16 @@ function drawGlow(ctx: CanvasRenderingContext2D) {
 
 // --- Materials -------------------------------------------------------------
 
-type Entry = {
-  material: MeshStandardMaterial;
-  dispose: () => void;
-  users: number;
+// What wraps a card's face: matte paper under the room's lights on the table,
+// and a flat print in this Player's Hand, which is read rather than lit. Two
+// ready materials instead of one that changes: switching settings on a live
+// material makes the GPU driver rebuild its program mid-game.
+export type CardFace = {
+  table: MeshLambertMaterial;
+  hand: MeshBasicMaterial;
 };
+
+type Entry = { face: CardFace; dispose: () => void; users: number };
 
 const faces = new Map<string, Entry>();
 // Unused faces kept around for reuse (the hero card flips between answers).
@@ -555,7 +556,7 @@ const SPARE_FACES = 48;
 // Card art is pure greys, so the lit result is pulled back toward its own
 // luminance: the room's warm lamp and pink neon shade the paper without
 // tinting it (a hint of lamp warmth stays), and a soft shoulder keeps white
-// paper just above 1, under the bloom threshold, so it never blows out.
+// paper just above 1, so it never blows out.
 const PAPER_SHADING = `{
   float cardLuma = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
   vec3 cardGrey = vec3(cardLuma) * vec3(1.0, 0.985, 0.955);
@@ -572,45 +573,73 @@ function injectPaperShading(shader: { fragmentShader: string }) {
   );
 }
 
-/**
- * Makes a card material shade like paper (see PAPER_SHADING). Clones don't
- * inherit it, so call it on them too.
- *
- * @example
- * const fading = paperShaded(face.clone());
- */
-export function paperShaded<T extends MeshStandardMaterial>(material: T): T {
+// How much of the lights paper takes, and how much it shows with none: a
+// floor, so a card turned away from the lamp reads as paper in shadow, never
+// as a coloured silhouette.
+const PAPER_ALBEDO = 0.8;
+const PAPER_FLOOR = 0.36;
+
+function makePaper(
+  texture: CanvasTexture,
+  floor = PAPER_FLOOR
+): MeshLambertMaterial {
+  const material = new MeshLambertMaterial({
+    map: texture,
+    color: new Color().setScalar(PAPER_ALBEDO),
+    emissive: new Color('#ffffff'),
+    emissiveMap: texture,
+    emissiveIntensity: floor
+  });
   material.onBeforeCompile = injectPaperShading;
   material.customProgramCacheKey = () => 'caho-paper';
   return material;
 }
 
-function makeCardMaterial(
-  texture: CanvasTexture,
-  isBlack: boolean
-): MeshStandardMaterial {
-  return paperShaded(
-    new MeshStandardMaterial({
-      map: texture,
-      // Matte paper; the black stock has a satin sheen.
-      roughness: isBlack ? 0.38 : 0.78,
-      metalness: 0,
-      // Emissive from the face itself: a floor so a card turned away from
-      // the lamp reads as paper in shadow, never as a coloured silhouette.
-      emissive: new Color('#ffffff'),
-      emissiveMap: texture,
-      emissiveIntensity: 0
-    })
-  );
+function makePrint(texture: Texture): MeshBasicMaterial {
+  return new MeshBasicMaterial({
+    map: texture,
+    depthTest: false,
+    toneMapped: false,
+    // Solid, but drawn with the see-through things and after them all (see
+    // renderOrder): shadows and glows in the room must not land on the Hand.
+    transparent: true,
+    blending: NoBlending
+  });
+}
+
+let handMaterial: MeshBasicMaterial | null = null;
+
+/**
+ * A stand-in for the Hand's materials, to build their shader before the first
+ * card is dealt.
+ *
+ * @example
+ * <mesh visible={false} material={handPrototype()} />
+ */
+export function handPrototype(): MeshBasicMaterial {
+  handMaterial ??= makePrint(new Texture());
+  return handMaterial;
 }
 
 /**
- * A face material, drawn on first use and shared; pair with `releaseFace`.
+ * Whether a face is already drawn: drawing one takes a millisecond or two, so
+ * callers with many to show spread them over a few frames.
  *
  * @example
- * const material = acquireFace({ kind: 'white', text: card.text });
+ * if (hasFace(faceKey(spec)) || budget-- > 0) use(acquireFace(spec));
  */
-export function acquireFace(spec: FaceSpec): MeshStandardMaterial {
+export function hasFace(key: string): boolean {
+  return faces.has(key);
+}
+
+/**
+ * A card's face, drawn on first use and shared; pair with `releaseFace`.
+ *
+ * @example
+ * const face = acquireFace({ kind: 'white', text: card.text });
+ * mesh.material = face.table;
+ */
+export function acquireFace(spec: FaceSpec): CardFace {
   const key = faceKey(spec);
   let entry = faces.get(key);
   if (entry) {
@@ -619,34 +648,36 @@ export function acquireFace(spec: FaceSpec): MeshStandardMaterial {
     const { texture, dispose } = canvasTexture(WIDTH, HEIGHT, ctx =>
       drawFace(ctx, spec)
     );
-    const isBlack =
-      spec.kind === 'black' ||
-      spec.kind === 'black-blank' ||
-      (spec.kind === 'hidden' && spec.card === 'black');
-    const material = makeCardMaterial(texture, isBlack);
+    const face: CardFace = {
+      table: makePaper(texture),
+      // Drawn over the world and past tone mapping: paper white whatever the
+      // lamp does.
+      hand: makePrint(texture)
+    };
     entry = {
-      material,
+      face,
       users: 0,
       dispose: () => {
         dispose();
-        material.dispose();
+        face.table.dispose();
+        face.hand.dispose();
       }
     };
   }
   // Re-inserted last: the map's order is least recently used first.
   faces.set(key, entry);
   entry.users++;
-  return entry.material;
+  return entry.face;
 }
 
 /**
  * @example
- * releaseFace(material);
+ * releaseFace(face);
  */
-export function releaseFace(material: MeshStandardMaterial) {
+export function releaseFace(face: CardFace) {
   let spare = 0;
   for (const entry of faces.values()) {
-    if (entry.material === material) entry.users--;
+    if (entry.face === face) entry.users--;
     if (entry.users <= 0) spare++;
   }
   if (spare <= SPARE_FACES) return;
@@ -659,11 +690,7 @@ export function releaseFace(material: MeshStandardMaterial) {
   }
 }
 
-const backs = new Map<CardKind, MeshStandardMaterial>();
-// Backs are shared by every card, so their light response is fixed: some
-// lamp shading over a floor that keeps far fans neutral.
-const BACK_ALBEDO = 0.7;
-const BACK_EMISSIVE = 0.3;
+const backs = new Map<CardKind, MeshLambertMaterial>();
 
 /**
  * The shared back (and edge) of every card of a kind.
@@ -671,42 +698,32 @@ const BACK_EMISSIVE = 0.3;
  * @example
  * backMaterial('black');
  */
-export function backMaterial(kind: CardKind): MeshStandardMaterial {
+export function backMaterial(kind: CardKind): MeshLambertMaterial {
   let material = backs.get(kind);
   if (!material) {
     const { texture } = canvasTexture(WIDTH, HEIGHT, ctx =>
       drawBack(ctx, kind)
     );
-    material = makeCardMaterial(texture, kind === 'black');
-    material.color.setScalar(BACK_ALBEDO);
-    material.emissiveIntensity = BACK_EMISSIVE;
+    material = makePaper(texture);
     backs.set(kind, material);
   }
   return material;
 }
 
-const sides = new Map<CardKind, MeshStandardMaterial>();
+const sides = new Map<CardKind, MeshLambertMaterial>();
 
 /**
  * @example
  * deckSideMaterial('white');
  */
-export function deckSideMaterial(kind: CardKind): MeshStandardMaterial {
+export function deckSideMaterial(kind: CardKind): MeshLambertMaterial {
   let material = sides.get(kind);
   if (!material) {
     const { texture } = canvasTexture(64, 256, ctx => drawStripes(ctx, kind));
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.repeat.set(1, kind === 'white' ? 0.8 : 0.55);
-    material = paperShaded(
-      new MeshStandardMaterial({
-        map: texture,
-        roughness: 0.85,
-        emissive: new Color('#ffffff'),
-        emissiveMap: texture,
-        emissiveIntensity: 0.15
-      })
-    );
+    material = makePaper(texture, 0.15);
     sides.set(kind, material);
   }
   return material;

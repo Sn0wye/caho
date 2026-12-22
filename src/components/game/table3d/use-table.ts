@@ -105,7 +105,7 @@ export function useJudge(): JudgePick {
 
 // Turns game state changes into one-shot fx events (sound, particles).
 export function useGameFx() {
-  const { players, room, round, lastResult, ranking, currentPlayer } =
+  const { players, room, round, lastResult, ranking, currentPlayer, isJudge } =
     useGame();
   const selfId = currentPlayer?.id ?? null;
   const previous = useRef({
@@ -121,24 +121,26 @@ export function useGameFx() {
     const roundNumber = round?.number ?? 0;
     const roundStatus = round?.status ?? null;
 
+    // Counted up from those in before, so two at once are two notes.
+    let played = before.players.filter(player => player.isReady).length;
     for (const player of players) {
       const old = before.players.find(p => p.id === player.id);
       if (!old) fx.emit({ type: 'player-join', playerId: player.id });
       else if (!old.isReady && player.isReady) {
-        fx.emit({
-          type: room.status === 'LOBBY' ? 'player-ready' : 'player-played',
-          playerId: player.id
-        });
+        const playerId = player.id;
+        if (room.status === 'LOBBY') {
+          fx.emit({ type: 'player-ready', playerId });
+        } else fx.emit({ type: 'player-played', playerId, count: ++played });
       }
     }
     if (before.status === 'LOBBY' && room.status === 'IN_PROGRESS') {
       fx.emit({ type: 'game-start' });
     }
     if (roundNumber !== before.roundNumber && roundStatus === 'PLAYING') {
-      fx.emit({ type: 'round-start' });
+      fx.emit({ type: 'round-start', isJudge });
     }
     if (before.roundStatus === 'PLAYING' && roundStatus === 'JUDGING') {
-      fx.emit({ type: 'judging-start' });
+      fx.emit({ type: 'judging-start', isJudge });
     }
     if (lastResult && lastResult !== before.lastResult) {
       if (lastResult.reason === 'picked' && lastResult.winnerId) {
@@ -162,5 +164,5 @@ export function useGameFx() {
       roundStatus,
       lastResult
     };
-  }, [players, room.status, round, lastResult, ranking, selfId]);
+  }, [players, room.status, round, lastResult, ranking, selfId, isJudge]);
 }

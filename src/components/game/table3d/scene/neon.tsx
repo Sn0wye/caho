@@ -1,17 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
 import {
   CatmullRomCurve3,
   Color,
   TubeGeometry,
   Vector3,
-  type BufferGeometry,
-  type MeshBasicMaterial
+  type BufferGeometry
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { seeded } from './textures';
 
 type Point = [x: number, y: number];
 // One bent glass tube, as a polyline in the sign's own units.
@@ -193,16 +190,13 @@ type NeonTubesProps = {
   // World size of one sign unit.
   scale: number;
   color: string;
-  // HDR multiplier: the core blooms, tone mapping whitens it.
+  // Over 1 clips to a hot, saturated colour.
   intensity: number;
   radius?: number;
-  // Old neon buzzes: this tube stutters now and then.
-  isFlickering?: boolean;
 };
 
 /**
- * Glowing glass tubes along `strokes`. Unlit and above 1, so bloom picks
- * them up.
+ * Glowing glass tubes along `strokes`: unlit, steady.
  *
  * @example
  * <NeonTubes strokes={adultsOnlyStrokes()} scale={0.4} color="#2fe0d0" intensity={4} />
@@ -212,45 +206,22 @@ export function NeonTubes({
   scale,
   color,
   intensity,
-  radius = 0.011,
-  isFlickering = false
+  radius = 0.011
 }: NeonTubesProps) {
   const geometry = useMemo(
     () => tubeGeometry(strokes, scale, radius),
     [strokes, scale, radius]
   );
-  const material = useRef<MeshBasicMaterial>(null);
   const lit = useMemo(
     () => new Color(color).multiplyScalar(intensity),
     [color, intensity]
   );
-  const flicker = useMemo(() => {
-    const random = seeded(99);
-    return { random, nextAt: 6 + random() * 8, until: 0 };
-  }, []);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  useFrame(({ clock }) => {
-    if (!isFlickering || !material.current) return;
-    const time = clock.elapsedTime;
-    if (time > flicker.nextAt) {
-      flicker.until = time + 0.25 + flicker.random() * 0.5;
-      flicker.nextAt = flicker.until + 7 + flicker.random() * 12;
-    }
-    const isBuzzing = time < flicker.until;
-    // A dying tube stutters between dim and full, never fully dark.
-    const level = isBuzzing
-      ? Math.sin(time * 90) * Math.sin(time * 37) > 0
-        ? 1
-        : 0.12
-      : 1;
-    material.current.color.copy(lit).multiplyScalar(level);
-  });
-
   return (
     <mesh geometry={geometry} raycast={() => null}>
-      <meshBasicMaterial ref={material} color={lit} toneMapped={false} />
+      <meshBasicMaterial color={lit} toneMapped={false} />
     </mesh>
   );
 }

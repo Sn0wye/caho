@@ -1,7 +1,14 @@
 'use client';
 
 import type { ThreeEvent } from '@react-three/fiber';
-import { Matrix4, Mesh, Vector3, type Camera, type Raycaster } from 'three';
+import {
+  Matrix4,
+  Mesh,
+  Vector3,
+  type Camera,
+  type InstancedMesh,
+  type Raycaster
+} from 'three';
 import type { CursorStore } from '@/hooks/cursor-store';
 import type { BlackCard, RoundPlayedCard, WhiteCard } from '@/schemas';
 import { feltCardAt, pointOnCard, type FeltCard } from '../../table/felt-cards';
@@ -12,7 +19,21 @@ import {
   worldToTable,
   type Seat3D
 } from '../space';
-import { fx, useTable3D } from '../store';
+import { fx, shadows, useTable3D } from '../store';
+import {
+  DEAL_HAND_AT,
+  DEAL_HAND_GAP,
+  DEAL_OTHERS_AT,
+  DEAL_OTHERS_GAP,
+  GAVEL_HIT,
+  REVEAL_AT,
+  REVEAL_CARD_GAP,
+  REVEAL_CLICKABLE,
+  revealGap,
+  SWEEP_AT,
+  SWEEP_GAP,
+  TROPHY_AT
+} from '../tempo';
 import type { Stage } from '../use-table';
 import {
   answerAim,
@@ -30,9 +51,8 @@ import {
 import {
   acquireFace,
   backMaterial,
-  faceKey,
+  hasFace,
   makeGlowMaterial,
-  paperShaded,
   releaseFace,
   type CardKind,
   type FaceSpec
@@ -104,19 +124,14 @@ type Live = {
 
 const clock = () => performance.now() / 1000;
 
-// The result shows for 6 s (ROUND_RESULT_DISPLAY_MS): the line-up holds for
-// most of it, then the Black Card flies to its trophy pile and the winners
-// leave, both landing just before the next Round deals.
-const RESULT_TROPHY_AT = 4.75;
-const RESULT_CLEAR_AT = 4.95;
 const GOLD: Glow = { color: '#ffc44d', strength: 1 };
 const CHOSEN: Glow = { color: '#ff8a1f', strength: 1 };
 // Fewer of each sound when a whole Hand is dealt at once.
 const FX_GAP = {
-  'card-deal': 0.07,
-  'card-slide': 0.08,
-  'card-flip': 0.12,
-  'card-hover': 0.05,
+  'card-deal': 0.045,
+  'card-slide': 0.07,
+  'card-flip': 0.06,
+  'card-hover': 0.04,
   'card-select': 0.05
 };
 
@@ -134,12 +149,13 @@ const eyeVector = new Vector3();
 const meshRaycast = Mesh.prototype.raycast;
 const noRaycast = (_: Raycaster) => undefined;
 
-// How much a card's face glows from its own texture, by where it lies: a
-// floor so paper reads white in the lamp's shadow, not tinted by the neon.
-const GLOW = { table: 0.34, hero: 0.36, winner: 0.42 } as const;
-// Paper's response to the room's lights on the table (the Hand is lit almost
-// only by itself, see apply).
-const TABLE_ALBEDO = 0.78;
+// Drawing a new face costs a millisecond or two: this many per frame at most.
+const FACES_PER_FRAME = 1;
+// This Player's Hand, playable and set aside.
+const HAND_BRIGHT = 0.97;
+const HAND_DIMMED = 0.55;
+// How quickly another Player's Hand folds away or comes back, per second.
+export const SEAT_FOLD_RATE = 14;
 
 export class CardWorld {
   readonly entities = new Map<string, CardEntity>();
@@ -165,6 +181,13 @@ export class CardWorld {
   private hand = { size: 0, isLive: false };
   private handLeaveAt: number | null = null;
   handBand: Mesh | null = null;
+  // Every card nobody here may read, drawn in one call per colour.
+  readonly backs: Record<CardKind, InstancedMesh | null> = {
+    white: null,
+    black: null
+  };
+  private isBacksStale = true;
+  private facesLeft = 0;
 
   readonly ctx: FrameContext = {
     now: 0,
@@ -177,7 +200,7 @@ export class CardWorld {
     liftedAnswer: null,
     chosenAnswer: null,
     heldLift: new Map(),
-    seatFade: new Map()
+    seatShown: new Map()
   };
 
   subscribe = (listener: () => void) => {
@@ -189,8 +212,13 @@ export class CardWorld {
 
   getIds = () => this.ids;
 
+  // Only cards with something to read get a mesh of their own.
   private publish() {
-    const ids = [...this.entities.keys()];
+    const ids: string[] = [];
+    for (const entity of this.entities.values()) {
+      if (!entity.isHidden) ids.push(entity.id);
+    }
+    this.isBacksStale = true;
     if (
       ids.length === this.ids.length &&
       ids.every((id, index) => id === this.ids[index])
@@ -258,13 +286,11 @@ export class CardWorld {
       entity.glowFn = null;
       entity.role = null;
       entity.card = null;
-      entity.emissive = GLOW.table;
-      entity.dim = 1;
+      entity.isDimmed = false;
       entity.seatId = null;
       entity.isOverlay = false;
       entity.renderOrder = 0;
       entity.interactiveAt = 0;
-      entity.isCastingShadow = true;
       entity.sink = sink ?? discard(id.length + this.serial);
       entity.setSteps(steps);
       claimed.add(id);
@@ -296,7 +322,7 @@ export class CardWorld {
           'black',
           HIDDEN_BLACK,
           [{ at: 0, aim: still(trophyPose(seat, index)), fx: 'card-slide' }],
-          { delay: 0.4 + index * 0.12, sink: blackDeck }
+          { delay: 0.05 + index * 0.04, sink: blackDeck }
         );
       });
     }
@@ -318,24 +344,26 @@ export class CardWorld {
             ),
             fx: 'card-deal'
           }
-        ],
-        { delay: 0.25 }
+        ]
       );
-      if (hero) {
-        hero.emissive = GLOW.hero;
-        if (stage.kind === 'judging') {
-          hero.faceFn = ctx => {
-            const live = this.live;
-            const focus =
-              ctx.hoveredAnswer ?? ctx.liftedAnswer ?? ctx.chosenAnswer;
-            const answer = focus === null ? undefined : live?.answers[focus];
-            return {
+      if (hero && stage.kind === 'judging') {
+        // The sentence with the answer in focus filled in.
+        let shown: { focus: number | null; spec: FaceSpec } | null = null;
+        hero.faceFn = ctx => {
+          const focus =
+            ctx.hoveredAnswer ?? ctx.liftedAnswer ?? ctx.chosenAnswer;
+          if (shown?.focus === focus) return shown.spec;
+          const answer = focus === null ? undefined : this.live?.answers[focus];
+          shown = {
+            focus,
+            spec: {
               kind: 'black',
               text: black.text,
               answers: answer?.whiteCards.map(card => card.text) ?? []
-            };
+            }
           };
-        }
+          return shown.spec;
+        };
       }
     }
 
@@ -392,12 +420,14 @@ export class CardWorld {
           ],
           {
             delay: isFresh
-              ? 0.35 + (slot - (size - fresh)) * 0.09 + seatIndex * 0.05
+              ? DEAL_OTHERS_AT +
+                (slot - (size - fresh)) * DEAL_OTHERS_GAP +
+                seatIndex * 0.02
               : 0,
             sink: whiteDeck
           }
         );
-        // Fades with the pawn when the camera comes close (see frame).
+        // Folds away with the pawn when the camera comes close (see frame).
         if (entity) entity.seatId = playerId;
       });
 
@@ -446,7 +476,10 @@ export class CardWorld {
             'white',
             { kind: 'white', text: card.text },
             [{ at: 0, aim: handAim(slot, size, mode), fx: 'card-deal' }],
-            { delay: isFresh ? 0.3 + fresh++ * 0.08 : 0, sink: whiteDeck }
+            {
+              delay: isFresh ? DEAL_HAND_AT + fresh++ * DEAL_HAND_GAP : 0,
+              sink: whiteDeck
+            }
           );
           if (!entity) return;
           entity.card = card;
@@ -460,10 +493,8 @@ export class CardWorld {
             isSelectable: mode === 'play' && !s.hasPlayed
           };
           entity.isOverlay = true;
-          entity.isCastingShadow = false;
           entity.renderOrder = 100 + slot;
-          entity.emissive = mode === 'judge' || mode === 'tucked' ? 0.8 : 1;
-          entity.dim = mode === 'judge' || mode === 'tucked' ? 0.5 : 1;
+          entity.isDimmed = mode === 'judge' || mode === 'tucked';
         });
       }
 
@@ -525,6 +556,7 @@ export class CardWorld {
       const judgeSeat = s.judgeId ? seatOf.get(s.judgeId) : undefined;
       const judgeColor = judgeSeat?.color ?? '#ffffff';
       const yaw = s.rects[0] ? judgeYaw(s.rects[0]) : (judgeSeat?.yaw ?? 0);
+      const gap = revealGap(s.answers.length);
       let order = 0;
       const answerIds = s.answers.map((answer, answerIndex) => {
         const playerId = answer.player.id;
@@ -547,18 +579,21 @@ export class CardWorld {
             [
               { at: t0, aim: gatherAim(order, yaw), fx: 'card-slide' },
               {
-                at: t0 + 1.1 + answerIndex * 0.42 + index * 0.14,
+                at:
+                  t0 + REVEAL_AT + answerIndex * gap + index * REVEAL_CARD_GAP,
                 aim: rect
                   ? answerAim(rect, answerIndex, index, count)
                   : gatherAim(order, yaw),
-                fx: 'card-flip'
+                fx: 'card-flip',
+                beat: answerIndex
               }
             ]
           );
           order++;
           if (!entity) return;
           entity.role = { type: 'answer', index: answerIndex };
-          entity.interactiveAt = t0 + 1.4 + answerIndex * 0.42;
+          entity.interactiveAt =
+            t0 + REVEAL_AT + answerIndex * gap + REVEAL_CLICKABLE;
           entity.glowFn = ctx => {
             const live = this.live;
             if (ctx.chosenAnswer === answerIndex) return CHOSEN;
@@ -620,7 +655,7 @@ export class CardWorld {
             },
             [
               {
-                at: t0 + 0.6 + swept * 0.07,
+                at: t0 + SWEEP_AT + swept * SWEEP_GAP,
                 aim: discard(swept),
                 isLeaving: true,
                 fx: 'card-slide'
@@ -637,22 +672,22 @@ export class CardWorld {
           const trophies = this.trophies.get(winnerSeat.player.id) ?? [];
           const index = Math.max(0, trophies.indexOf(heroId(roundNumber)));
           heroSteps.push(
-            { at: t0, aim: resultAim(-1, winnerIds.length) },
+            { at: t0 + GAVEL_HIT, aim: resultAim(-1, winnerIds.length) },
             {
-              at: t0 + RESULT_TROPHY_AT,
+              at: t0 + TROPHY_AT,
               aim: still(trophyPose(winnerSeat, index)),
               fx: 'card-slide'
             }
           );
         } else {
           heroSteps.push({
-            at: t0 + 0.5,
+            at: t0 + SWEEP_AT,
             aim: discard(99),
             isLeaving: true,
             fx: 'card-slide'
           });
         }
-        const hero = claim(
+        claim(
           heroId(roundNumber),
           'black',
           {
@@ -663,7 +698,6 @@ export class CardWorld {
           heroSteps,
           { sink: blackDeck }
         );
-        if (hero) hero.emissive = GLOW.hero;
       }
 
       if (isPicked) {
@@ -675,25 +709,23 @@ export class CardWorld {
             card ? { kind: 'white', text: card.text } : HIDDEN_WHITE,
             [
               {
-                at: t0 + 0.2 + index * 0.12,
+                at: t0 + GAVEL_HIT + 0.03 + index * 0.06,
                 aim: resultAim(index, winnerIds.length),
                 fx: 'card-flip'
               },
               {
-                at: t0 + RESULT_CLEAR_AT + index * 0.08,
+                at: t0 + TROPHY_AT + 0.08 + index * 0.04,
                 aim: discard(index + 40),
                 isLeaving: true
               }
             ]
           );
-          if (!entity) return;
-          entity.emissive = GLOW.winner;
-          entity.glowFn = () => GOLD;
+          if (entity) entity.glowFn = () => GOLD;
         });
       }
     }
 
-    // Whatever nothing claimed goes to its sink and fades.
+    // Whatever nothing claimed goes to its sink and shrinks away.
     for (const entity of this.entities.values()) {
       if (claimed.has(entity.id) || entity.isLeaving) continue;
       if (!entity.isBorn) {
@@ -743,17 +775,16 @@ export class CardWorld {
       }
     }
 
-    // Other Players' Hands fade with their pawns as the camera nears them.
+    // Other Players' Hands fold away with their pawns as the camera nears.
     const eye = eyeVector.setFromMatrixPosition(camera.matrixWorld);
     for (const seat of this.snapshot?.seats ?? []) {
       if (seat.isSelf) continue;
-      // In or out, eased: matches the pawn, which never parks half-faded.
-      const shown = nearCameraFade(eye, seat.world) > 0.5 ? 1 : 0;
-      const before = ctx.seatFade.get(seat.player.id) ?? shown;
-      const eased = before + (shown - before) * 0.14;
-      ctx.seatFade.set(
+      const goal = nearCameraFade(eye, seat.world) > 0.5 ? 1 : 0;
+      const before = ctx.seatShown.get(seat.player.id) ?? goal;
+      const shown = goal + (before - goal) * Math.exp(-dt * SEAT_FOLD_RATE);
+      ctx.seatShown.set(
         seat.player.id,
-        Math.abs(shown - eased) < 0.004 ? shown : eased
+        Math.abs(goal - shown) < 0.004 ? goal : shown
       );
     }
 
@@ -795,11 +826,14 @@ export class CardWorld {
       ctx.chosenAnswer = null;
     }
 
+    // No need to ration them behind the curtain.
+    this.facesLeft = useTable3D.getState().isOpen ? FACES_PER_FRAME : Infinity;
     let isRemoved = false;
     for (const entity of this.entities.values()) {
       entity.update(ctx);
       if (entity.pendingFx) {
-        this.emitFx(entity.pendingFx, entity);
+        const { type, beat } = entity.pendingFx;
+        this.emitFx(type, entity, beat);
         entity.pendingFx = null;
       }
       if (entity.isGone) {
@@ -808,109 +842,109 @@ export class CardWorld {
         isRemoved = true;
         continue;
       }
-      this.apply(entity, camera);
+      if (entity.hasMoved) {
+        this.isBacksStale = true;
+        entity.resolve(camera);
+        // Held cards stand past the rim: their shadows miss the table.
+        if (entity.space === 'world' && !entity.seatId) shadows.invalidate();
+      }
+      this.apply(entity);
     }
-    if (isRemoved) this.publish();
+    if (isRemoved) {
+      shadows.invalidate();
+      this.publish();
+    }
+    if (this.isBacksStale) this.placeBacks();
   }
 
-  private apply(entity: CardEntity, camera: Camera) {
-    const mesh = entity.mesh;
+  // Writes every unreadable card into its colour's instanced mesh.
+  private placeBacks() {
+    const { white, black } = this.backs;
+    if (!white || !black) return;
+    let whites = 0;
+    let blacks = 0;
+    for (const entity of this.entities.values()) {
+      if (!entity.isBorn || entity.mesh?.visible) continue;
+      if (
+        entity.seatId &&
+        (this.ctx.seatShown.get(entity.seatId) ?? 1) < 0.02
+      ) {
+        continue;
+      }
+      if (entity.kind === 'white') white.setMatrixAt(whites++, entity.world);
+      else black.setMatrixAt(blacks++, entity.world);
+    }
+    white.count = whites;
+    black.count = blacks;
+    white.instanceMatrix.needsUpdate = true;
+    black.instanceMatrix.needsUpdate = true;
+    this.isBacksStale = false;
+  }
+
+  // Dresses a readable card's own mesh. Until its face is drawn it stays among
+  // the backs, so nothing ever flickers or waits.
+  private apply(entity: CardEntity) {
+    const { mesh } = entity;
     if (!mesh) return;
-    const seatFade = entity.seatId
-      ? (this.ctx.seatFade.get(entity.seatId) ?? 1)
-      : 1;
-    mesh.visible = entity.isBorn && seatFade > 0.02;
-    // A fading fan stops catching the pointer well before it is gone.
-    const raycast = seatFade > 0.6 ? meshRaycast : noRaycast;
+    const { spec, key } = entity.currentFace(this.ctx);
+    if (key !== entity.drawnFaceKey && spec.kind !== 'hidden') {
+      const isReady = hasFace(key);
+      if (isReady || this.facesLeft > 0) {
+        if (!isReady) this.facesLeft--;
+        const previous = entity.drawnFace;
+        entity.drawnFace = acquireFace(spec);
+        entity.drawnFaceKey = key;
+        if (previous) releaseFace(previous);
+      }
+    }
+    const face = entity.drawnFace;
+    const isShown = entity.isBorn && !entity.isHidden && face !== null;
+    if (mesh.visible !== isShown) {
+      mesh.visible = isShown;
+      this.isBacksStale = true;
+    }
+    // Only cards that answer the pointer are worth testing against it.
+    const raycast = isShown && entity.role ? meshRaycast : noRaycast;
     if (mesh.raycast !== raycast) mesh.raycast = raycast;
-    if (!mesh.visible) return;
-    mesh.matrix.copy(entity.resolve(camera));
-    mesh.matrixWorld.copy(mesh.matrix);
-    mesh.castShadow = entity.isCastingShadow && entity.space === 'world';
-    mesh.renderOrder = entity.isOverlay
-      ? entity.renderOrder + (this.ctx.hoveredHandId === entity.id ? 50 : 0)
-      : 0;
+    if (!isShown || !face) return;
 
-    const spec = entity.faceFn ? entity.faceFn(this.ctx) : entity.face;
-    const key = faceKey(spec);
-    if (key !== entity.appliedFaceKey) {
-      const previous = entity.faceMaterial;
-      entity.faceMaterial = acquireFace(spec);
-      entity.appliedFaceKey = key;
-      if (previous) releaseFace(previous);
+    if (entity.hasMoved || !entity.isPlaced) {
+      mesh.matrix.copy(entity.world);
+      mesh.matrixWorld.copy(entity.world);
+      entity.isPlaced = true;
     }
-    const face = entity.faceMaterial;
-    const back = backMaterial(entity.kind);
-    if (!face) return;
-    const dt = Math.min(this.ctx.dt, 0.05);
-    face.emissiveIntensity +=
-      (entity.emissive * entity.dim - face.emissiveIntensity) *
-      (1 - Math.exp(-dt * 10));
-    // In the Hand the face is lit almost only by itself: the room's coloured
-    // lights shouldn't tint the paper.
-    const albedo =
-      entity.space === 'camera' ? 0.1 * entity.dim : TABLE_ALBEDO * entity.dim;
-    const shade =
-      face.color.r + (albedo - face.color.r) * (1 - Math.exp(-dt * 10));
-    face.color.setScalar(shade);
-    // This Player's Hand draws over the world and skips tone mapping, so
-    // it stays paper white whatever the lamp does.
-    const isOverlay = entity.isOverlay && entity.space === 'camera';
-    face.depthTest = !isOverlay;
-    if (face.toneMapped === isOverlay) {
-      face.toneMapped = !isOverlay;
-      face.needsUpdate = true;
+    const isInHand = entity.space === 'camera';
+    mesh.castShadow = !isInHand;
+    mesh.renderOrder =
+      isInHand && entity.isOverlay
+        ? entity.renderOrder + (this.ctx.hoveredHandId === entity.id ? 50 : 0)
+        : 0;
+    entity.materials[0] = isInHand ? face.hand : face.table;
+    entity.materials[1] = backMaterial(entity.kind);
+    if (mesh.material !== entity.materials) mesh.material = entity.materials;
+
+    const { dt } = this.ctx;
+    if (isInHand) {
+      const { color } = face.hand;
+      const goal = entity.isDimmed ? HAND_DIMMED : HAND_BRIGHT;
+      color.setScalar(goal + (color.r - goal) * Math.exp(-dt * 16));
     }
 
-    const opacity = entity.opacity * seatFade;
-    if (opacity < 0.999) {
-      if (!entity.fadeMaterials) {
-        entity.fadeMaterials = [
-          paperShaded(face.clone()),
-          paperShaded(back.clone())
-        ];
-        for (const material of entity.fadeMaterials) {
-          material.transparent = true;
-          material.depthWrite = false;
-        }
-      }
-      const [fadeFace, fadeBack] = entity.fadeMaterials;
-      if (fadeFace.map !== face.map) {
-        fadeFace.map = face.map;
-        fadeFace.emissiveMap = face.map;
-      }
-      fadeFace.color.copy(face.color);
-      fadeFace.emissiveIntensity = face.emissiveIntensity;
-      fadeBack.color.copy(back.color);
-      fadeBack.emissiveIntensity = back.emissiveIntensity;
-      for (const material of entity.fadeMaterials) material.opacity = opacity;
-      mesh.material = entity.fadeMaterials;
-    } else {
-      if (entity.fadeMaterials) {
-        for (const material of entity.fadeMaterials) material.dispose();
-        entity.fadeMaterials = null;
-      }
-      entity.materials[0] = face;
-      entity.materials[1] = back;
-      if (mesh.material !== entity.materials) mesh.material = entity.materials;
-    }
-
-    const glow = entity.glowFn?.(this.ctx) ?? null;
-    const glowTarget = glow ? glow.strength * entity.opacity : 0;
-    entity.glowOpacity +=
-      (glowTarget - entity.glowOpacity) * (1 - Math.exp(-dt * 9));
     const halo = entity.glowMesh;
-    if (halo) {
-      const isShown = entity.glowOpacity > 0.01;
-      halo.visible = isShown;
-      if (isShown) {
-        entity.glowMaterial ??= makeGlowMaterial();
-        if (glow) entity.glowColor.set(glow.color);
-        entity.glowMaterial.color.copy(entity.glowColor);
-        entity.glowMaterial.opacity = entity.glowOpacity;
-        halo.material = entity.glowMaterial;
-      }
-    }
+    if (!halo) return;
+    const glow = entity.glowFn?.(this.ctx) ?? null;
+    const goal = glow ? glow.strength : 0;
+    if (goal === 0 && entity.glowOpacity === 0) return;
+    const strength = goal + (entity.glowOpacity - goal) * Math.exp(-dt * 18);
+    entity.glowOpacity = Math.abs(strength - goal) < 0.01 ? goal : strength;
+    halo.visible = entity.glowOpacity > 0;
+    if (!halo.visible) return;
+    entity.glowMaterial ??= makeGlowMaterial();
+    if (glow) entity.glowColor.set(glow.color);
+    entity.glowMaterial.color.copy(entity.glowColor);
+    entity.glowMaterial.opacity = entity.glowOpacity * entity.presence;
+    halo.material = entity.glowMaterial;
+    halo.matrixWorld.multiplyMatrices(mesh.matrixWorld, halo.matrix);
   }
 
   // The Hand's hover band: an invisible strip over the resting fan (and up to
@@ -938,24 +972,24 @@ export class CardWorld {
     band.matrixWorld.copy(band.matrix);
   }
 
-  private emitFx(type: CardFx, entity: CardEntity) {
+  private emitFx(type: CardFx, entity: CardEntity, beat?: number) {
     const last = this.lastFx.get(type) ?? 0;
     if (this.ctx.now - last < FX_GAP[type]) return;
     this.lastFx.set(type, this.ctx.now);
     const at = atVector.setFromMatrixPosition(entity.world);
-    fx.emit({ type, at: [at.x, at.y, at.z] });
+    fx.emit({ type, at: [at.x, at.y, at.z], beat });
   }
 
   // Frees what a card mesh used, when it unmounts.
   detach(entity: CardEntity) {
-    if (entity.faceMaterial) releaseFace(entity.faceMaterial);
-    entity.faceMaterial = null;
-    entity.appliedFaceKey = null;
+    if (entity.drawnFace) releaseFace(entity.drawnFace);
+    entity.drawnFace = null;
+    entity.drawnFaceKey = null;
     entity.glowMaterial?.dispose();
     entity.glowMaterial = null;
-    for (const material of entity.fadeMaterials ?? []) material.dispose();
-    entity.fadeMaterials = null;
+    entity.glowOpacity = 0;
     entity.mesh = null;
+    this.isBacksStale = true;
     entity.glowMesh = null;
   }
 
@@ -1130,7 +1164,7 @@ export class CardWorld {
     } else if (role.type === 'staged') {
       if (!role.isClickable || !entity.card) return;
       event.stopPropagation();
-      this.emitFx('card-select', entity);
+      this.emitFx('card-slide', entity);
       s.unselectCard(entity.card);
     } else if (role.type === 'answer') {
       if (this.ctx.now < entity.interactiveAt) return;

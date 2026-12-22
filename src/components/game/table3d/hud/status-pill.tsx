@@ -5,12 +5,20 @@ import { Timer } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useGame } from '@/hooks/game';
 import { useLobby } from '../../lobby/use-lobby';
+import { fx } from '../store';
 import type { Stage } from '../use-table';
 import { glass } from './glass';
 
 const URGENT_SECONDS = 10;
+const TICKING_SECONDS = 5;
 
-function Countdown({ deadline }: { deadline: Date | null }) {
+type CountdownProps = {
+  deadline: Date | null;
+  // Whether it runs out on this Player: only then do its last seconds tick.
+  isMine: boolean;
+};
+
+function Countdown({ deadline, isMine }: CountdownProps) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -19,8 +27,15 @@ function Countdown({ deadline }: { deadline: Date | null }) {
     return () => clearInterval(interval);
   }, [deadline]);
 
+  const left = deadline
+    ? Math.max(0, Math.ceil((deadline.getTime() - now) / 1000))
+    : Infinity;
+  const isTicking = isMine && left > 0 && left <= TICKING_SECONDS;
+  useEffect(() => {
+    if (isTicking) fx.emit({ type: 'tick', secondsLeft: left });
+  }, [isTicking, left]);
+
   if (!deadline) return null;
-  const left = Math.max(0, Math.ceil((deadline.getTime() - now) / 1000));
   const isUrgent = left <= URGENT_SECONDS;
 
   return (
@@ -110,6 +125,7 @@ function RoundPill({ stage }: { stage: 'playing' | 'judging' }) {
         <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
         <Countdown
           deadline={isJudging ? round.judgeDeadline : round.playDeadline}
+          isMine={isJudging ? isJudge : !isJudge && !hasPlayed}
         />
       </div>
       {!isJudging && (

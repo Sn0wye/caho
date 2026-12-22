@@ -21,9 +21,9 @@ export function FinishedPanel() {
 
   return (
     <motion.aside
-      initial={{ opacity: 0, x: -32 }}
+      initial={{ opacity: 0, x: -24 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.3 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
       className={cn(
         glass,
         'pointer-events-auto absolute top-1/2 left-6 flex max-h-[84%] w-[min(26rem,40vw)] -translate-y-1/2 flex-col gap-3 overflow-y-auto rounded-3xl p-5'
