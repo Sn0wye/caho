@@ -156,9 +156,10 @@ export function stageOffsets(
     out.dist = 0.14;
     out.pol = 0.07;
   } else if (kind === 'judging') {
-    // Rise and tilt down; slide the look-at back toward the answers.
-    out.pol = -0.13;
-    out.dist = -0.05;
+    // Rise and tilt down, so the answers read flat on the felt; slide the
+    // look-at back toward them.
+    out.pol = -0.25;
+    out.dist = 0.05;
     out.x = -direction.x * 0.1;
     out.z = -direction.y * 0.1;
   } else if (kind === 'result') {

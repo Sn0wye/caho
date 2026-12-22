@@ -38,7 +38,7 @@ export const PLAYED_DISTANCE = 0.56;
 export const DECK_DISTANCE = 0.76;
 // How high the Judge lifts the answer under their cursor, and how high a held
 // Hand card rises under its owner's cursor.
-export const ANSWER_LIFT = 0.09;
+export const ANSWER_LIFT = 0.04;
 export const HELD_CARD_LIFT = 0.035;
 
 // The seated camera, relative to this Player's seat direction.

@@ -7,6 +7,7 @@ import {
   Vector3,
   type Camera,
   type InstancedMesh,
+  type Intersection,
   type Raycaster
 } from 'three';
 import type { CursorStore } from '@/hooks/cursor-store';
@@ -66,6 +67,7 @@ import {
   type Step
 } from './entity';
 import {
+  ANSWER_REST,
   deckTopPose,
   discardPose,
   fromCardPose,
@@ -148,6 +150,19 @@ const HAND_LEAVE_DELAY = 0.08;
 const eyeVector = new Vector3();
 const meshRaycast = Mesh.prototype.raycast;
 const noRaycast = (_: Raycaster) => undefined;
+
+// A lifted answer also answers for the spot it rose from. Without that, a
+// pointer near its bottom edge would lose it as it rises, and drop it again.
+function answerRaycast(this: Mesh, raycaster: Raycaster, hits: Intersection[]) {
+  const before = hits.length;
+  meshRaycast.call(this, raycaster, hits);
+  const { elements } = this.matrixWorld;
+  const height = elements[13];
+  if (hits.length > before || height <= ANSWER_REST * 2) return;
+  elements[13] = ANSWER_REST;
+  meshRaycast.call(this, raycaster, hits);
+  elements[13] = height;
+}
 
 // Drawing a new face costs a millisecond or two: this many per frame at most.
 const FACES_PER_FRAME = 1;
@@ -289,6 +304,7 @@ export class CardWorld {
       entity.isDimmed = false;
       entity.seatId = null;
       entity.isOverlay = false;
+      entity.castsShadow = true;
       entity.renderOrder = 0;
       entity.interactiveAt = 0;
       entity.sink = sink ?? discard(id.length + this.serial);
@@ -346,7 +362,9 @@ export class CardWorld {
           }
         ]
       );
+      if (hero && stage.kind === 'playing') hero.role = { type: 'hero' };
       if (hero && stage.kind === 'judging') {
+        hero.castsShadow = false;
         // The sentence with the answer in focus filled in.
         let shown: { focus: number | null; spec: FaceSpec } | null = null;
         hero.faceFn = ctx => {
@@ -746,6 +764,7 @@ export class CardWorld {
       this.clearHandHover();
     }
     if (stage.kind !== 'judging') this.clearAnswerHover();
+    if (stage.kind !== 'playing') this.setRoundHovered(false);
 
     this.publish();
   }
@@ -904,7 +923,12 @@ export class CardWorld {
       this.isBacksStale = true;
     }
     // Only cards that answer the pointer are worth testing against it.
-    const raycast = isShown && entity.role ? meshRaycast : noRaycast;
+    const raycast =
+      !isShown || !entity.role
+        ? noRaycast
+        : entity.role.type === 'answer'
+          ? answerRaycast
+          : meshRaycast;
     if (mesh.raycast !== raycast) mesh.raycast = raycast;
     if (!isShown || !face) return;
 
@@ -914,7 +938,7 @@ export class CardWorld {
       entity.isPlaced = true;
     }
     const isInHand = entity.space === 'camera';
-    mesh.castShadow = !isInHand;
+    mesh.castShadow = !isInHand && entity.castsShadow;
     mesh.renderOrder =
       isInHand && entity.isOverlay
         ? entity.renderOrder + (this.ctx.hoveredHandId === entity.id ? 50 : 0)
@@ -996,7 +1020,13 @@ export class CardWorld {
   dispose() {
     this.clearHandHover();
     this.clearAnswerHover();
+    this.setRoundHovered(false);
     this.setPointer(false);
+  }
+
+  private setRoundHovered(isHovered: boolean) {
+    const store = useTable3D.getState();
+    if (store.isRoundHovered !== isHovered) store.setRoundHovered(isHovered);
   }
 
   private clearAnswerHover() {
@@ -1048,7 +1078,13 @@ export class CardWorld {
       return;
     }
 
+    if (role.type === 'hero') {
+      this.setRoundHovered(true);
+      return;
+    }
+
     if (role.type === 'staged') {
+      this.setRoundHovered(true);
       this.setPointer(role.isClickable);
       return;
     }
@@ -1142,6 +1178,8 @@ export class CardWorld {
 
   pointerOut(entity: CardEntity) {
     const role = entity.role;
+    // Whatever its role is by now: a pick may be back in the Hand already.
+    this.setRoundHovered(false);
     if (this.ctx.hoveredHandId && role?.type === 'hand') this.bandOut();
     if (role?.type === 'staged') this.setPointer(false);
     if (role?.type === 'answer') {
@@ -1165,6 +1203,7 @@ export class CardWorld {
       if (!role.isClickable || !entity.card) return;
       event.stopPropagation();
       this.emitFx('card-slide', entity);
+      this.setRoundHovered(false);
       s.unselectCard(entity.card);
     } else if (role.type === 'answer') {
       if (this.ctx.now < entity.interactiveAt) return;

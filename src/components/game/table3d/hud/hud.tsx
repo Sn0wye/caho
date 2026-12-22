@@ -2,6 +2,7 @@
 
 import { useStage } from '../use-table';
 import { ActionBar } from './action-bar';
+import { CardPreview } from './card-preview';
 import { FinishedPanel } from './finished-panel';
 import { ResultBanner } from './result-banner';
 import { Scoreboard } from './scoreboard';
@@ -33,6 +34,7 @@ export default function Hud() {
       <ResultBanner stage={stage} />
       {isFinished && <FinishedPanel />}
       <FirstVisitHint />
+      <CardPreview stage={stage} />
       <TableControls />
     </div>
   );

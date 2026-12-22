@@ -154,7 +154,8 @@ export function answerSlot(count: number, index: number) {
 }
 
 /**
- * Card `index` of an answer on its felt rect, upright for the Judge.
+ * Card `index` of an answer lying on its felt rect, the right way up for the
+ * Judge. Lifted, it rises straight off the felt and stays level.
  *
  * @example
  * answerPose(out, rects[2], 0, 1, isLifted);
@@ -177,20 +178,19 @@ export function answerPose(
     y: rect.center.y + ox * Math.sin(angle) + oy * Math.cos(angle)
   };
   const height =
-    0.004 + index * CARD_THICKNESS * 1.6 + (isLifted ? ANSWER_LIFT : 0);
-  fromCardPose(
+    ANSWER_REST + index * CARD_THICKNESS * 1.6 + (isLifted ? ANSWER_LIFT : 0);
+  return fromCardPose(
     out,
     flatPose(point, judgeYaw(rect), { height }),
     (fraction * rect.width) / CARD_WIDTH
   );
-  return propUp(out, isLifted ? LIFTED_PROP : ANSWER_PROP);
 }
 
-// How far answers lean up toward their reader (radians). Seen from a seat a
-// card flat on the felt is squashed to under half its height; propped on its
-// near edge it reads at a glance, still clearly lying on the table.
-const ANSWER_PROP = 0.3;
-const LIFTED_PROP = 0.5;
+// How high above the felt a resting answer sits: room for its glow below it.
+export const ANSWER_REST = 0.006;
+
+// How far this Player's picks lean up toward them (radians), propped on their
+// near edge: flat on the felt they would be squashed to under half their height.
 export const STAGED_PROP = 0.3;
 
 const propQuaternion = new Quaternion();

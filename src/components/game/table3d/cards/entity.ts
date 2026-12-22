@@ -65,6 +65,8 @@ export type Role =
     }
   | { type: 'staged'; isClickable: boolean }
   | { type: 'answer'; index: number }
+  // The Round's Black Card while playing.
+  | { type: 'hero' }
   | null;
 
 type Flight = {
@@ -125,6 +127,8 @@ export class CardEntity {
   isDimmed = false;
   // The Player holding it, for a Hand that folds away near the camera.
   seatId: string | null = null;
+  // Off for a card floating over others that must stay readable.
+  castsShadow = true;
   // This Player's Hand draws over the world (see CardMesh).
   isOverlay = false;
   renderOrder = 0;

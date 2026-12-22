@@ -55,14 +55,19 @@ has no pawn: they are the camera.
 
 ## What the table shows (`useStage`)
 
-| Stage      | On the table                                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lobby`    | Pawns drop in as Players join; decks wait on the felt                                                                                                      |
-| `dealing`  | Game started, first Round not here yet                                                                                                                     |
-| `playing`  | Black Card face up in the centre; others hold fanned Hands; a face-down pile appears in front of each Player who played                                    |
-| `judging`  | Piles gather, shuffle and deal face up into the `layoutFeltCards` grid facing the Judge; the Judge lifts the answer under their cursor on every screen     |
-| `result`   | The winning answer is celebrated; the Black Card flies to the winner's trophy pile. The next Round is already in `useGame()` underneath: don't show it yet |
-| `finished` | Podium                                                                                                                                                     |
+| Stage      | On the table                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lobby`    | Pawns drop in as Players join; decks wait on the felt                                                                                                                 |
+| `dealing`  | Game started, first Round not here yet                                                                                                                                |
+| `playing`  | Black Card face up in the centre; others hold fanned Hands; a face-down pile appears in front of each Player who played                                               |
+| `judging`  | Piles gather, shuffle and deal face up into the `layoutFeltCards` grid facing the Judge; answers lie flat, and the one under the Judge's cursor rises on every screen |
+| `result`   | The winning answer is celebrated; the Black Card flies to the winner's trophy pile. The next Round is already in `useGame()` underneath: don't show it yet            |
+| `finished` | Podium                                                                                                                                                                |
+
+Cards on the felt lie flat, so from a seat they are foreshortened. The HUD makes
+up for it: whatever face-up card the pointer rests on (an answer, the Round's
+Black Card, a pick) shows upright and full size in the top right corner
+(`hud/card-preview.tsx`), as the finished sentence.
 
 ## Pace
 

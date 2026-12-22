@@ -2,6 +2,7 @@ import { Euler, Matrix4, Vector3 } from 'three';
 import type { CursorPosition } from '@/contracts';
 import type { FeltCard } from '../felt-cards';
 import {
+  ANSWER_LIFT,
   CAMERA_FOV,
   CARD_HEIGHT,
   CARD_THICKNESS,
@@ -319,10 +320,10 @@ export function heroAim(
     // Straight above the table there is no far side: use this seat's.
     if (far.lengthSq() < 0.09) far.set(-direction.x, 0, -direction.y);
     far.normalize();
-    // The grid's far edge, where its propped-up back row ends.
+    // The grid's far edge.
     const reach = gridReach(rects, far.x, far.z);
     edge.copy(far).multiplyScalar(reach);
-    edge.y = 0.11;
+    edge.y = ANSWER_LIFT;
     const edgeView = toView(ctx, edge, inView);
     const bandBottom = inView.y / edgeView.halfHeight + 0.04;
     const bandTop = 1 - 2 * HUD_TOP;

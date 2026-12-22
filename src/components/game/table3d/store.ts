@@ -17,6 +17,9 @@ type Table3DStore = {
   // The answer (index into the sorted answers) under this Player's pointer.
   hoveredAnswer: number | null;
   setHoveredAnswer: (index: number | null) => void;
+  // Whether it is on the Round's Black Card, or on one of this Player's picks.
+  isRoundHovered: boolean;
+  setRoundHovered: (isHovered: boolean) => void;
   // Overrides the broadcast cursor while the pointer is on something that
   // isn't flat on the felt (a Hand card, a lifted answer). See CursorBroadcast.
   cursorPin: CursorPosition | null;
@@ -39,6 +42,8 @@ export const useTable3D = create<Table3DStore>(set => ({
   setOpen: isOpen => set({ isOpen }),
   hoveredAnswer: null,
   setHoveredAnswer: hoveredAnswer => set({ hoveredAnswer }),
+  isRoundHovered: false,
+  setRoundHovered: isRoundHovered => set({ isRoundHovered }),
   cursorPin: null,
   setCursorPin: cursorPin => set({ cursorPin }),
   isDragging: false,
