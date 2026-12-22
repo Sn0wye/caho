@@ -358,6 +358,7 @@ export class CardWorld {
               direction,
               s.rects
             ),
+            isRigid: true,
             fx: 'card-deal'
           }
         ]
@@ -690,7 +691,11 @@ export class CardWorld {
           const trophies = this.trophies.get(winnerSeat.player.id) ?? [];
           const index = Math.max(0, trophies.indexOf(heroId(roundNumber)));
           heroSteps.push(
-            { at: t0 + GAVEL_HIT, aim: resultAim(-1, winnerIds.length) },
+            {
+              at: t0 + GAVEL_HIT,
+              aim: resultAim(-1, winnerIds.length),
+              isRigid: true
+            },
             {
               at: t0 + TROPHY_AT,
               aim: still(trophyPose(winnerSeat, index)),
@@ -729,6 +734,7 @@ export class CardWorld {
               {
                 at: t0 + GAVEL_HIT + 0.03 + index * 0.06,
                 aim: resultAim(index, winnerIds.length),
+                isRigid: true,
                 fx: 'card-flip'
               },
               {

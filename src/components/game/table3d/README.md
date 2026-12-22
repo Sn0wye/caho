@@ -67,7 +67,7 @@ has no pawn: they are the camera.
 Cards on the felt lie flat, so from a seat they are foreshortened. The HUD makes
 up for it: whatever face-up card the pointer rests on (an answer, the Round's
 Black Card, a pick) shows upright and full size in the top right corner
-(`hud/card-preview.tsx`), as the finished sentence.
+(`hud/card-preview.tsx`), as the finished sentence. A button turns that off.
 
 ## Pace
 
@@ -78,6 +78,10 @@ fanfare, the confetti and the banner all start from `GAVEL_HIT`. A click on the
 table skips a result that has been up for a moment.
 
 Nothing moves without a reason: no camera shake or parallax, no idle wobble.
+
+The camera has no damping. A drag moves it with the pointer, in the same frame,
+and what faces it (the Black Card, the result) turns with it. Its own moves have
+a fixed length and end. There is no motion blur or any other full-screen effect.
 
 Sounds follow the same rule (`audio/recipes.ts`): paper, wood and one pentatonic
 scale, so overlaps agree, and progress climbs that scale. In development

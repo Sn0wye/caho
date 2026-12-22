@@ -58,7 +58,8 @@ export const RESULT_SKIPPABLE = 0.9;
 // --- Camera ----------------------------------------------------------------
 
 export const INTRO_SECONDS = 1.3;
-// How long the camera takes to settle: on a new view, on a new stage.
-export const VIEW_GLIDE = 0.32;
-export const STAGE_GLIDE = 0.5;
-export const ORBIT_GLIDE = 0.09;
+// How long the camera's own moves last: to a new view, for a new stage.
+export const VIEW_SECONDS = 0.4;
+export const STAGE_SECONDS = 0.5;
+// Softens single steps by hand (a wheel notch, a key press). Drags have none.
+export const STEP_GLIDE = 0.09;

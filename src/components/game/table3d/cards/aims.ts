@@ -316,10 +316,12 @@ export function heroAim(
       return;
     }
     const eyeAt = cameraEye(ctx);
-    far.set(-eyeAt.x, 0, -eyeAt.z);
-    // Straight above the table there is no far side: use this seat's.
-    if (far.lengthSq() < 0.09) far.set(-direction.x, 0, -direction.y);
-    far.normalize();
+    // Straight above the table there is no far side: turn to this seat's on the
+    // way there, gradually, so the card never jumps across.
+    const above = Math.max(0, 0.3 - Math.hypot(eyeAt.x, eyeAt.z));
+    far
+      .set(-eyeAt.x - direction.x * above, 0, -eyeAt.z - direction.y * above)
+      .normalize();
     // The grid's far edge.
     const reach = gridReach(rects, far.x, far.z);
     edge.copy(far).multiplyScalar(reach);

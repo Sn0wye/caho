@@ -46,6 +46,9 @@ export type CardFx =
 export type Step = {
   at: number;
   aim: Aim;
+  // Its target moves with the camera: once there, the card sticks to it. Any
+  // spring in between would make it swim while the camera turns.
+  isRigid?: boolean;
   isLeaving?: boolean;
   fx?: CardFx;
   // How far into a sequence it is, for a sound that climbs.
@@ -286,6 +289,15 @@ export class CardEntity {
       turn < 1e-7;
     if (isAtRest) return;
     this.hasMoved = true;
+
+    if (this.activeStep?.isRigid) {
+      this.position.copy(target.position);
+      this.quaternion.copy(target.quaternion);
+      this.scale = target.scale;
+      this.velocity.set(0, 0, 0);
+      this.scaleVelocity = 0;
+      return;
+    }
 
     // The exact solution of a critically damped spring, so a card moves the
     // same at 60 and at 120 frames a second.

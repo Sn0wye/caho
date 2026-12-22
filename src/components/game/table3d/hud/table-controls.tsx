@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Armchair, CircleHelp, Eye, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  Armchair,
+  CircleHelp,
+  Eye,
+  ScanSearch,
+  Volume2,
+  VolumeX,
+  X
+} from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { fx, useTable3D } from '../store';
 import { glass, popIn } from './glass';
@@ -62,9 +70,16 @@ function ControlList() {
   );
 }
 
-/** Bottom-right: mute, camera views and the controls popover. */
+/** Bottom-right: mute, card preview, camera views and the controls popover. */
 export function TableControls() {
-  const { isMuted, toggleMuted, cameraView, setCameraView } = useTable3D();
+  const {
+    isMuted,
+    toggleMuted,
+    hasPreview,
+    togglePreview,
+    cameraView,
+    setCameraView
+  } = useTable3D();
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -111,6 +126,13 @@ export function TableControls() {
           onClick={toggleMuted}
         >
           {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+        </IconButton>
+        <IconButton
+          label="Prévia da carta"
+          isActive={hasPreview}
+          onClick={togglePreview}
+        >
+          <ScanSearch size={16} />
         </IconButton>
         <span className="mx-0.5 h-4 w-px bg-white/10" />
         <IconButton

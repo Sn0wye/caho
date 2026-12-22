@@ -33,9 +33,13 @@ type Table3DStore = {
   setCameraView: (view: CameraView) => void;
   isMuted: boolean;
   toggleMuted: () => void;
+  // Whether hovering a card on the table shows it in the corner.
+  hasPreview: boolean;
+  togglePreview: () => void;
 };
 
 const MUTED_KEY = 'caho:table3d-muted';
+const PREVIEW_KEY = 'caho:table3d-preview';
 
 export const useTable3D = create<Table3DStore>(set => ({
   isOpen: false,
@@ -57,6 +61,14 @@ export const useTable3D = create<Table3DStore>(set => ({
     set(state => {
       localStorage.setItem(MUTED_KEY, state.isMuted ? '0' : '1');
       return { isMuted: !state.isMuted };
+    }),
+  hasPreview:
+    typeof localStorage === 'undefined' ||
+    localStorage.getItem(PREVIEW_KEY) !== '0',
+  togglePreview: () =>
+    set(state => {
+      localStorage.setItem(PREVIEW_KEY, state.hasPreview ? '0' : '1');
+      return { hasPreview: !state.hasPreview };
     })
 }));
 

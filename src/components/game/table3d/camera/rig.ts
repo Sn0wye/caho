@@ -23,8 +23,16 @@ export type Pose = {
 export type Channel = keyof Pose;
 export const CHANNELS: Channel[] = ['x', 'y', 'z', 'az', 'pol', 'dist'];
 
-export type Spring = { v: number; vel: number };
-export type Springs = Record<Channel, Spring>;
+// A number on its way somewhere: `ease` takes it there in a fixed time (from,
+// to, t), `smooth` chases a goal that keeps changing (vel).
+export type Motion = {
+  v: number;
+  vel: number;
+  from: number;
+  to: number;
+  t: number;
+};
+export type Motions = Record<Channel, Motion>;
 
 export const MIN_DIST = 0.9;
 export const MAX_DIST = 4;
@@ -42,10 +50,47 @@ export function makePose(): Pose {
   return { x: 0, y: 0, z: 0, az: 0, pol: 0, dist: 0 };
 }
 
-export function makeSprings(): Springs {
-  const springs = {} as Springs;
-  for (const key of CHANNELS) springs[key] = { v: 0, vel: 0 };
-  return springs;
+function makeMotion(v: number): Motion {
+  return { v, vel: 0, from: v, to: v, t: 1 };
+}
+
+export function makeMotions(): Motions {
+  const motions = {} as Motions;
+  for (const key of CHANNELS) motions[key] = makeMotion(0);
+  return motions;
+}
+
+/** Puts a motion at `v`, at rest. */
+export function hold(motion: Motion, v: number): void {
+  motion.v = motion.from = motion.to = v;
+  motion.vel = 0;
+  motion.t = 1;
+}
+
+/**
+ * Takes a motion to `goal` in exactly `seconds`, starting and ending gently.
+ * A new goal starts over from wherever it is.
+ *
+ * @example
+ * ease(motion, goal, 0.4, delta);
+ */
+export function ease(
+  motion: Motion,
+  goal: number,
+  seconds: number,
+  delta: number
+): number {
+  if (goal !== motion.to) {
+    motion.from = motion.v;
+    motion.to = goal;
+    motion.t = 0;
+  }
+  if (motion.t < 1) {
+    motion.t = Math.min(1, motion.t + delta / seconds);
+    const { from, to, t } = motion;
+    motion.v = from + (to - from) * t * t * (3 - 2 * t);
+  }
+  return motion.v;
 }
 
 /**
@@ -53,10 +98,10 @@ export function makeSprings(): Springs {
  * settles in about `time` seconds without overshooting.
  *
  * @example
- * smooth(spring, goal, 0.4, delta);
+ * smooth(motion, goal, 0.1, delta);
  */
 export function smooth(
-  spring: Spring,
+  motion: Motion,
   goal: number,
   time: number,
   delta: number
@@ -64,11 +109,11 @@ export function smooth(
   const omega = 2 / Math.max(time, 0.0001);
   const x = omega * delta;
   const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-  const change = spring.v - goal;
-  const temp = (spring.vel + omega * change) * delta;
-  spring.vel = (spring.vel - omega * temp) * decay;
-  spring.v = goal + (change + temp) * decay;
-  return spring.v;
+  const change = motion.v - goal;
+  const temp = (motion.vel + omega * change) * delta;
+  motion.vel = (motion.vel - omega * temp) * decay;
+  motion.v = goal + (change + temp) * decay;
+  return motion.v;
 }
 
 /** The angle equal to `angle` (mod 2π) that is closest to `near`. */
@@ -182,35 +227,38 @@ export function stageOffsets(
 }
 
 export type Rig = {
-  core: Springs;
+  core: Motions;
   goal: Pose;
-  offsets: Springs;
+  offsets: Motions;
   offsetGoal: Pose;
   // Last frame's framing before the intro, for baking.
   out: Pose;
-  weight: Spring;
-  intro: Spring;
+  weight: Motion;
+  intro: Motion;
   view: CameraView;
   isReady: boolean;
   isIntroSkipped: boolean;
   introTime: number;
+  // The turn around the podium so far, and how fast it goes.
   spin: number;
+  spinSpeed: number;
 };
 
 export function makeRig(isIntro: boolean): Rig {
   return {
-    core: makeSprings(),
+    core: makeMotions(),
     goal: makePose(),
-    offsets: makeSprings(),
+    offsets: makeMotions(),
     offsetGoal: makePose(),
     out: makePose(),
-    weight: { v: 0, vel: 0 },
-    intro: { v: 1, vel: 0 },
+    weight: makeMotion(0),
+    intro: makeMotion(1),
     view: 'seat',
     isReady: false,
     isIntroSkipped: !isIntro,
     introTime: 0,
-    spin: 0
+    spin: 0,
+    spinSpeed: 0
   };
 }
 
@@ -223,11 +271,9 @@ export function makeRig(isIntro: boolean): Rig {
  */
 export function bake(rig: Rig): void {
   for (const key of CHANNELS) {
-    rig.core[key].v = rig.out[key];
-    rig.core[key].vel = 0;
+    hold(rig.core[key], rig.out[key]);
     rig.goal[key] = rig.out[key];
   }
-  rig.weight.v = 0;
-  rig.weight.vel = 0;
+  hold(rig.weight, 0);
   rig.isIntroSkipped = true;
 }

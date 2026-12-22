@@ -4,12 +4,19 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CAMERA_FOV } from '../space';
 import { useTable3D } from '../store';
-import { INTRO_SECONDS, ORBIT_GLIDE, STAGE_GLIDE, VIEW_GLIDE } from '../tempo';
+import {
+  INTRO_SECONDS,
+  STAGE_SECONDS,
+  STEP_GLIDE,
+  VIEW_SECONDS
+} from '../tempo';
 import { useSeats, useStage } from '../use-table';
 import {
   bake,
   CHANNELS,
   clamp,
+  ease,
+  hold,
   makeRig,
   MAX_POLAR,
   MIN_POLAR,
@@ -24,6 +31,8 @@ import { useCameraControls } from './use-camera-controls';
 
 // The slow turn around the podium, radians per second.
 const SPIN_SPEED = 0.12;
+// How long it takes to get going, in seconds.
+const SPIN_START = 1;
 // Where the intro starts, from the seat: a little round, higher and farther.
 const INTRO_FROM = { az: 0.9, pol: 0.5, dist: 1.2 };
 const INTRO_SKIP_GLIDE = 0.2;
@@ -33,8 +42,9 @@ function easeOut(t: number) {
 }
 
 /**
- * The camera: an orbit state eased toward a goal every frame. Seat and top
- * views, right-drag orbit, wheel dolly, a swooping intro and stage moves.
+ * The camera. By hand (right-drag orbit, wheel dolly) it moves exactly with the
+ * pointer; on its own (seat and top views, stage moves, the intro) each move
+ * has a fixed length and then stops.
  *
  * @example
  * <Canvas><CameraRig /></Canvas>
@@ -89,16 +99,17 @@ export default function CameraRig() {
     if (!rig.isReady) {
       seatPose(rig.goal, direction, aspect);
       for (const key of CHANNELS) {
-        rig.core[key].v = rig.goal[key];
+        hold(rig.core[key], rig.goal[key]);
         rig.out[key] = rig.goal[key];
       }
-      rig.weight.v = 1;
+      hold(rig.weight, 1);
       rig.isReady = true;
     }
 
     // Left the seat view (HUD button, key): carry on from where we are.
     if (view !== rig.view) {
       if (rig.view === 'seat') bake(rig);
+      else for (const key of CHANNELS) hold(rig.core[key], rig.core[key].v);
       rig.view = view;
     }
 
@@ -108,27 +119,32 @@ export default function CameraRig() {
       rig.goal.az = unwrap(rig.goal.az, rig.core.az.v);
     }
 
-    // Glide for views, stay close to the hand while orbiting freely.
-    const glide = view === 'free' ? ORBIT_GLIDE : VIEW_GLIDE;
+    // In the player's hands the camera is already at its goal; only wheel
+    // notches and key presses leave it something to catch up on.
     for (const key of CHANNELS) {
-      smooth(rig.core[key], rig.goal[key], glide, delta);
+      if (view === 'free') {
+        smooth(rig.core[key], rig.goal[key], STEP_GLIDE, delta);
+      } else ease(rig.core[key], rig.goal[key], VIEW_SECONDS, delta);
     }
 
     // Stage moves, only layered on while seated.
     const isSeat = view === 'seat';
     stageOffsets(rig.offsetGoal, kind, direction, winner);
-    if (kind === 'finished' && isSeat && !isReduced)
-      rig.spin += delta * SPIN_SPEED;
-    else rig.spin = 0;
-    rig.offsetGoal.az = rig.spin;
+    if (kind === 'finished' && isSeat && !isReduced) {
+      rig.spinSpeed = Math.min(
+        SPIN_SPEED,
+        rig.spinSpeed + (SPIN_SPEED / SPIN_START) * delta
+      );
+      rig.spin += rig.spinSpeed * delta;
+    } else if (rig.spin !== 0) {
+      // Over: go back from there, the short way round.
+      hold(rig.offsets.az, unwrap(rig.offsets.az.v + rig.spin, 0));
+      rig.spin = rig.spinSpeed = 0;
+    }
     for (const key of CHANNELS) {
-      smooth(rig.offsets[key], rig.offsetGoal[key], STAGE_GLIDE, delta);
+      ease(rig.offsets[key], rig.offsetGoal[key], STAGE_SECONDS, delta);
     }
-    if (rig.spin === 0) {
-      const az = rig.offsets.az;
-      az.v = unwrap(az.v, 0);
-    }
-    const weight = smooth(rig.weight, isSeat ? 1 : 0, VIEW_GLIDE, delta);
+    const weight = ease(rig.weight, isSeat ? 1 : 0, VIEW_SECONDS, delta);
 
     // The seated camera holds still: no pointer parallax, sway or shake.
     // Anything that moves the whole frame reads as a tremor.
@@ -136,7 +152,7 @@ export default function CameraRig() {
     out.x = core.x.v + weight * offsets.x.v;
     out.y = core.y.v + weight * offsets.y.v;
     out.z = core.z.v + weight * offsets.z.v;
-    out.az = core.az.v + weight * offsets.az.v;
+    out.az = core.az.v + weight * (offsets.az.v + rig.spin);
     out.pol = core.pol.v + weight * offsets.pol.v;
     out.dist = core.dist.v + weight * offsets.dist.v;
 

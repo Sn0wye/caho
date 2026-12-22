@@ -11,11 +11,15 @@ import {
   MIN_DIST,
   MIN_POLAR,
   PAN_RADIUS,
+  type Channel,
   type Rig
 } from './rig';
 
 const ORBIT_SPEED = 0.0055;
 const KEY_STEP = Math.PI / 14;
+// A trackpad (and most mice on a Mac) sends a stream of small wheel events, but
+// a plain wheel's notch is one jump of 100 px or so.
+const NOTCH_PX = 50;
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -29,7 +33,8 @@ type Touch = { x: number; y: number };
 
 /**
  * Right-drag orbit, wheel dolly, middle/Shift+right pan, keys and two-finger
- * touch. Left mouse and single touches belong to cards and toys.
+ * touch. The mouse steers the camera itself: drag right and it goes right, drag
+ * down and it goes down. Fingers turn the table under them instead. Left mouse and single touches belong to cards and toys.
  *
  * @example
  * useCameraControls(rigRef);
@@ -49,14 +54,22 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
       rig.view = 'free';
       useTable3D.getState().setCameraView('free');
     };
-    const orbit = (dx: number, dy: number) => {
-      takeControl();
-      rig.goal.az -= dx;
-      rig.goal.pol = clamp(rig.goal.pol - dy, MIN_POLAR, MAX_POLAR);
+    // Under the hand the camera goes exactly where it is told, in the same
+    // frame. A lone step would be a jump, so only those are eased.
+    const set = (key: Channel, value: number, isStep = false) => {
+      if (!isStep) rig.core[key].v += value - rig.goal[key];
+      rig.goal[key] = value;
     };
-    const zoom = (factor: number) => {
+    const orbit = (az: number, pol: number, isStep = false) => {
       takeControl();
-      rig.goal.dist = clamp(rig.goal.dist * factor, MIN_DIST, MAX_DIST);
+      const { goal } = rig;
+      set('az', goal.az + az, isStep);
+      set('pol', clamp(goal.pol + pol, MIN_POLAR, MAX_POLAR), isStep);
+    };
+    const zoom = (factor: number, isStep = false) => {
+      takeControl();
+      const dist = clamp(rig.goal.dist * factor, MIN_DIST, MAX_DIST);
+      set('dist', dist, isStep);
     };
     const pan = (dx: number, dy: number) => {
       takeControl();
@@ -76,12 +89,14 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
         x *= PAN_RADIUS / length;
         z *= PAN_RADIUS / length;
       }
-      goal.x = x;
-      goal.z = z;
+      set('x', x);
+      set('z', z);
     };
 
     let mode: 'orbit' | 'pan' | null = null;
     let mouseId = -1;
+    // Not `movementX`: that one is in whole pixels.
+    let mouse = { x: 0, y: 0 };
     const touches = new Map<number, Touch>();
     let pinch = { cx: 0, cy: 0, gap: 0 };
 
@@ -106,6 +121,7 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
       else return;
       event.preventDefault();
       mouseId = event.pointerId;
+      mouse = { x: event.clientX, y: event.clientY };
       element.setPointerCapture(event.pointerId);
     };
 
@@ -118,17 +134,20 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
         if (touches.size !== 2 || isBusy()) return;
         const next = measure();
         orbit(
-          (next.cx - pinch.cx) * ORBIT_SPEED,
-          (next.cy - pinch.cy) * ORBIT_SPEED
+          (pinch.cx - next.cx) * ORBIT_SPEED,
+          (pinch.cy - next.cy) * ORBIT_SPEED
         );
         zoom(pinch.gap / next.gap);
         pinch = next;
         return;
       }
-      if (!mode || event.pointerId !== mouseId || isBusy()) return;
-      if (mode === 'orbit') {
-        orbit(event.movementX * ORBIT_SPEED, event.movementY * ORBIT_SPEED);
-      } else pan(event.movementX, event.movementY);
+      if (!mode || event.pointerId !== mouseId) return;
+      const dx = event.clientX - mouse.x;
+      const dy = event.clientY - mouse.y;
+      mouse = { x: event.clientX, y: event.clientY };
+      if (isBusy()) return;
+      if (mode === 'orbit') orbit(dx * ORBIT_SPEED, dy * ORBIT_SPEED);
+      else pan(dx, dy);
     };
 
     const onUp = (event: PointerEvent) => {
@@ -144,8 +163,11 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       if (isBusy()) return;
-      const lines = event.deltaMode === 1 ? 16 : 1;
-      zoom(Math.exp(clamp(event.deltaY * lines, -120, 120) * 0.0014));
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      zoom(
+        Math.exp(clamp(pixels, -120, 120) * 0.0014),
+        Math.abs(pixels) >= NOTCH_PX
+      );
     };
 
     const onKey = (event: KeyboardEvent) => {
@@ -160,16 +182,16 @@ export function useCameraControls(rigRef: RefObject<Rig | null>): void {
         if (cameraView !== 'top') setCameraView('top');
       } else if (key === 'q' || key === 'arrowleft') {
         event.preventDefault();
-        orbit(-KEY_STEP, 0);
+        orbit(KEY_STEP, 0, true);
       } else if (key === 'e' || key === 'arrowright') {
         event.preventDefault();
-        orbit(KEY_STEP, 0);
+        orbit(-KEY_STEP, 0, true);
       } else if (key === 'arrowup') {
         event.preventDefault();
-        orbit(0, KEY_STEP * 0.6);
+        orbit(0, -KEY_STEP * 0.6, true);
       } else if (key === 'arrowdown') {
         event.preventDefault();
-        orbit(0, -KEY_STEP * 0.6);
+        orbit(0, KEY_STEP * 0.6, true);
       }
     };
 

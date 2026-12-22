@@ -11,7 +11,8 @@ import { popIn } from './glass';
 /**
  * Top-right: the card on the table under this Player's pointer, upright and
  * full size, as the finished sentence. Always on the same side, so it doesn't
- * jump around while the pointer goes over the answers. Only on this screen.
+ * jump around while the pointer goes over the answers. Only on this screen,
+ * and off with a button (see TableControls).
  */
 export function CardPreview({ stage }: { stage: Stage }) {
   const answers = usePreviewedAnswers(stage);
@@ -44,10 +45,11 @@ function usePreviewedAnswers(stage: Stage): WhiteCard[] | null {
   const hoveredAnswer = useTable3D(state => state.hoveredAnswer);
   const isRoundHovered = useTable3D(state => state.isRoundHovered);
   const isDragging = useTable3D(state => state.isDragging);
+  const hasPreview = useTable3D(state => state.hasPreview);
   const { hasPlayed, playedCards, selectedCards } = useGame();
   const { answers } = useJudge();
 
-  if (isDragging) return null;
+  if (isDragging || !hasPreview) return null;
   if (stage.kind === 'judging' && hoveredAnswer !== null) {
     return answers[hoveredAnswer]?.whiteCards ?? null;
   }
