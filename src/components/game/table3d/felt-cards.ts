@@ -8,7 +8,7 @@ export type FeltCard = {
   // Table units; multiply by the radius for px.
   width: number;
   height: number;
-  // Which way the card reads, like FeltAnchor's turnDeg.
+  // Which way the card reads: 0 is upright from seat 0.
   turnDeg: number;
 };
 

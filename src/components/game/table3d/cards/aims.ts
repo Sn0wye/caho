@@ -1,6 +1,6 @@
 import { Euler, Matrix4, Vector3 } from 'three';
 import type { CursorPosition } from '@/contracts';
-import type { FeltCard } from '../../table/felt-cards';
+import type { FeltCard } from '../felt-cards';
 import {
   CAMERA_FOV,
   CARD_HEIGHT,

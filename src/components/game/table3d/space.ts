@@ -1,5 +1,5 @@
 import type { CursorPosition } from '@/contracts';
-import type { TableSeat } from '../table/table-seats';
+import type { TableSeat } from './seats';
 
 // The 3D table's world. Y is up and the felt is the plane y = 0, centred on the
 // origin. Table space (the shared cursor space of ADR-0006: centre (0, 0), rim
@@ -7,8 +7,7 @@ import type { TableSeat } from '../table/table-seats';
 //
 //   table (x, y)  →  world (x, 0, y)
 //
-// so one world unit is one table radius, and a cursor sent by a 2.5D client
-// lands on the same spot of the felt here.
+// so one world unit is one table radius.
 
 export type Vec3 = [x: number, y: number, z: number];
 
@@ -72,6 +71,17 @@ export function worldToTable(world: { x: number; z: number }): CursorPosition {
   return { x: world.x, y: world.z };
 }
 
+/**
+ * Whether a table-space point is close enough to the table to be worth
+ * showing; the backend rejects anything past ±2.
+ *
+ * @example
+ * isOnTable({ x: 0, y: 1.4 }); // true, hovering a seat
+ */
+export function isOnTable(point: CursorPosition): boolean {
+  return Math.abs(point.x) <= 1.9 && Math.abs(point.y) <= 1.9;
+}
+
 export type Seat3D = TableSeat & {
   index: number;
   isSelf: boolean;
@@ -84,11 +94,10 @@ export type Seat3D = TableSeat & {
 };
 
 /**
- * Adds the 3D facts to the shared seating (same order and colours as the 2.5D
- * table, so cursors and seats match across layouts).
+ * Adds the 3D facts to the table-space seating.
  *
  * @example
- * const seats = toSeats3D(arrangeSeats(players, null).seats, userId);
+ * const seats = toSeats3D(arrangeSeats(players), userId);
  */
 export function toSeats3D(seats: TableSeat[], selfId: string | null): Seat3D[] {
   return seats.map((seat, index) => {

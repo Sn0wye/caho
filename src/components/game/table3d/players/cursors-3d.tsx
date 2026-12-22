@@ -11,8 +11,7 @@ import {
 } from 'three';
 import type { CursorPosition } from '@/contracts';
 import { useGame } from '@/hooks/game';
-import { feltCardAt, type FeltCard } from '../../table/felt-cards';
-import { useAnswerCards } from '../../table/table-judging';
+import { feltCardAt, type FeltCard } from '../felt-cards';
 import {
   ANSWER_LIFT,
   CARD_THICKNESS,
@@ -21,10 +20,10 @@ import {
   type Seat3D,
   type Vec3
 } from '../space';
-import { useHandSize, useJudge, useStage } from '../use-table';
+import { useAnswerCards, useHandSize, useJudge, useStage } from '../use-table';
 import { drawCursorTag, useFontsReady } from './labels';
 
-// The arrow everyone knows (same path as the 2.5D cursor's SVG), drawn flat
+// The arrow everyone knows, drawn flat
 // and facing the screen like a real pointer: tip up and to the left, on the
 // exact spot it points at, the same size wherever it is on the table.
 const ARROW_PATH: [number, number][] = [
@@ -87,8 +86,7 @@ type CursorContext = {
 };
 
 /**
- * Where a Player's cursor tip sits in the world, by the same rules as the 2.5D
- * table: on their held card, on the answer the Judge lifts, or on the felt.
+ * Where a Player's cursor tip sits in the world: on their held card, on the answer the Judge lifts, or on the felt.
  *
  * @example
  * cursorTip(seat, cursor, context); // [x, y, z]
@@ -216,7 +214,7 @@ function Cursor3D({ seat, context }: CursorProps) {
     const tagWidth = label.width * tagScale;
     const tagHeight = label.height * tagScale;
     tag.current.scale.set(tagWidth, tagHeight, 1);
-    // Down and to the right of the tip, like the 2.5D cursor's name.
+    // Down and to the right of the tip.
     tag.current.center.set(
       (-TAG_OFFSET.x * unitsPerPixel) / tagWidth,
       1 + (TAG_OFFSET.y * unitsPerPixel) / tagHeight
@@ -224,7 +222,7 @@ function Cursor3D({ seat, context }: CursorProps) {
     tag.current.material.opacity = s.shown;
   });
 
-  // Drawn over everything, like the 2.5D cursors: a pointer hanging below
+  // Drawn over everything: a pointer hanging below
   // its tip would otherwise sink into the felt.
   return (
     <group ref={group} visible={false}>

@@ -11,8 +11,8 @@ import {
 } from 'three';
 import type { CursorStore } from '@/hooks/cursor-store';
 import type { BlackCard, RoundPlayedCard, WhiteCard } from '@/schemas';
-import { feltCardAt, pointOnCard, type FeltCard } from '../../table/felt-cards';
-import { handSlotPosition } from '../../table/table-seats';
+import { feltCardAt, pointOnCard, type FeltCard } from '../felt-cards';
+import { handSlotPosition } from '../seats';
 import {
   nearCameraFade,
   playedPose,
@@ -550,7 +550,7 @@ export class CardWorld {
     }
 
     // Judging: the piles gather in the middle, then deal face up, one answer
-    // at a time, onto the same rects the 2.5D layout uses.
+    // at a time, onto the `useAnswerCards` rects.
     this.live = null;
     if (stage.kind === 'judging' && round) {
       const judgeSeat = s.judgeId ? seatOf.get(s.judgeId) : undefined;

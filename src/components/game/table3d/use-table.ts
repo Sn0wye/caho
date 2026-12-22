@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { useGame } from '@/hooks/game';
 import type { GameRound, RoundResult } from '@/hooks/game-reducer';
 import type { useJudgePick } from '../round/use-judge-pick';
-import { arrangeSeats } from '../table/table-seats';
+import { layoutFeltCards, type FeltCard } from './felt-cards';
+import { arrangeSeats } from './seats';
 import { toSeats3D, type Seat3D } from './space';
 import { fx } from './store';
 
@@ -21,7 +22,7 @@ export function useSeats(): { seats: Seat3D[]; self: Seat3D | null } {
   const { players, currentPlayer } = useGame();
   const selfId = currentPlayer?.id ?? null;
   return useMemo(() => {
-    const seats = toSeats3D(arrangeSeats(players, selfId).seats, selfId);
+    const seats = toSeats3D(arrangeSeats(players), selfId);
     return { seats, self: seats.find(seat => seat.isSelf) ?? null };
   }, [players, selfId]);
 }
@@ -101,6 +102,23 @@ export function useJudge(): JudgePick {
   const judge = useContext(JudgeContext);
   if (!judge) throw new Error('useJudge must be used inside <Table3D>');
   return judge;
+}
+
+/**
+ * The answers laid out on the felt, facing the Judge's seat. Derived from the
+ * Room alone, so every client lays them out the same.
+ *
+ * @example
+ * const cards = useAnswerCards(answers.length);
+ */
+export function useAnswerCards(count: number): FeltCard[] {
+  const { players, judgeId } = useGame();
+  return useMemo(() => {
+    const judge = arrangeSeats(players).find(
+      seat => seat.player.id === judgeId
+    );
+    return layoutFeltCards(count, judge?.facingDeg ?? 0);
+  }, [count, players, judgeId]);
 }
 
 // Turns game state changes into one-shot fx events (sound, particles).

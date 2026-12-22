@@ -1,7 +1,7 @@
 # table3d — the WebGL table
 
 A real 3D table in the spirit of Tabletop Simulator, built on three.js with
-react-three-fiber. It is the `'3d'` game layout (`use-game-layout.ts`) and
+react-three-fiber. It is the `'3d'` game layout (`../use-game-layout.ts`) and
 renders the whole Room in one scene: lobby, rounds, judging, result, podium.
 
 Play it with no backend at `http://localhost:3210/demo` (bots; see
@@ -15,7 +15,10 @@ Layers **never import each other** (shared helpers such as `scene/lighting.ts`
 and `scene/warm-up.tsx` aside). They share only:
 
 - `useGame()` (`@/hooks/game`) — the game state, cursors and actions.
-- `use-table.ts` — `useSeats()`, `useStage()`, `useHandSize()`, `useJudge()`.
+- `use-table.ts` — `useSeats()`, `useStage()`, `useHandSize()`, `useJudge()`,
+  `useAnswerCards()`.
+- `seats.ts` and `felt-cards.ts` — seating and the judging grid in table space,
+  free of three.js so the demo's bots can use them too.
 - `space.ts` — the world's units, the table-space ↔ world mapping and every
   pose two layers must agree on (`heldHandSlot`, `playedPose`, `deckSpot`,
   `trophySpot`, `flatPose`).
@@ -40,15 +43,15 @@ and `scene/warm-up.tsx` aside). They share only:
 ## World
 
 Y is up. The felt is the plane `y = 0`, centred on the origin. Table space (the
-cursor space shared with the 2.5D layout and the backend, ADR-0006) maps as
+cursor space every client and the backend share, ADR-0006) maps as
 `table (x, y) → world (x, 0, y)`: one world unit is one table radius. Seat 0
 sits at table `(0, +1)`, i.e. world `+Z`.
 
 Cards are modelled in local XY: face toward `+Z`, back toward `-Z`, top toward
 `+Y`. A `CardPose` rotation is an Euler in `'YXZ'` order.
 
-Seating (`useSeats`) uses the same order and colours as the 2.5D table. This
-Player has no pawn: they are the camera.
+Seating (`useSeats`) has the same order and colours on every client. This Player
+has no pawn: they are the camera.
 
 ## What the table shows (`useStage`)
 
@@ -107,9 +110,12 @@ node scripts/bench3d.mjs --headed     # a real window: does it hold 120?
 Use a production build (`bun run build && bun run start -p 3210`): the dev
 server is about twice as slow.
 
-## Cross-layout compatibility
+## Sharing a Room
 
-A Player on the 2.5D layout and one on the 3D layout share a Room. Cursors are
-exchanged in table space, the judging grid is `layoutFeltCards` (same rects), and
-a cursor's `card` is the Hand slot its owner hovers. Keep those three as they
-are and the two layouts stay in sync.
+Every client draws the same table from its own seat. Cursors are exchanged in
+table space, the judging grid is `layoutFeltCards` (same rects everywhere), and
+a cursor's `card` is the Hand slot its owner hovers. Change one of those three
+and Players on an older build see cursors in the wrong place.
+
+A Player on the flat layout (`'classic'`) can share the Room. They have no
+cursor and don't see the others'.

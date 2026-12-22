@@ -11,8 +11,13 @@ import {
 import { useFrame, useThree } from '@react-three/fiber';
 import { MeshBasicMaterial, type InstancedMesh, type Mesh } from 'three';
 import { useGame } from '@/hooks/game';
-import { useAnswerCards } from '../../table/table-judging';
-import { useHandSize, useJudge, useSeats, useStage } from '../use-table';
+import {
+  useAnswerCards,
+  useHandSize,
+  useJudge,
+  useSeats,
+  useStage
+} from '../use-table';
 import {
   backMaterial,
   handPrototype,

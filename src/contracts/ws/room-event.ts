@@ -61,7 +61,7 @@ export const roomEvent = z.union([
     event: z.literal('room.game-end'),
     payload: rankingSchema
   }),
-  // Live cursors on the table layout. The sender gets its own back; drop it.
+  // Live cursors on the 3D table. The sender gets its own back; drop it.
   z.object({
     event: z.literal('room.cursor-move'),
     payload: cursorPosition.extend({ playerId: z.string() })

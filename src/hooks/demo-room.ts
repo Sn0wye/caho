@@ -2,11 +2,11 @@ import basePack from 'packs/base-pack';
 import {
   layoutFeltCards,
   pointOnCard
-} from '@/components/game/table/felt-cards';
+} from '@/components/game/table3d/felt-cards';
 import {
   arrangeSeats,
   handSlotPosition
-} from '@/components/game/table/table-seats';
+} from '@/components/game/table3d/seats';
 import type { RoomResync } from '@/utils/game-api';
 import { ROUND_RESULT_DISPLAY_MS } from '@/constants/room';
 import type { CursorPosition, PlayerEvent, RoomEvent } from '@/contracts';
@@ -22,7 +22,7 @@ import type { CursorStore } from './cursor-store';
 
 // A whole Room simulated in the browser, for the /demo route: bots join, get
 // ready, play, judge and move their cursors, speaking the backend's own events
-// so the real reducer and every layout run unchanged, with no backend.
+// so the real reducer and both layouts run unchanged, with no backend.
 
 export type DemoPhase = 'lobby' | 'playing' | 'judging' | 'finished';
 
@@ -556,7 +556,7 @@ export class DemoRoom {
     if (!hooks) return;
     const now = Date.now();
     const round = this.round;
-    const { seats } = arrangeSeats(this.players, null);
+    const seats = arrangeSeats(this.players);
     const judgeSeat = seats.find(seat => seat.player.id === round?.judgeId);
     const answerCards =
       round?.status === 'JUDGING'

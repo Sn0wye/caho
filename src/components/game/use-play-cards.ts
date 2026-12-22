@@ -6,7 +6,7 @@ import { getApiErrorMessage } from '@/utils/game-api';
 import { useGame } from '@/hooks/game';
 import type { WhiteCard } from '@/schemas';
 
-// Submits this Player's picks for the Round, shared by every layout.
+// Submits this Player's picks for the Round, shared by both layouts.
 export function usePlayCards() {
   const { actions, markCardsPlayed } = useGame();
 

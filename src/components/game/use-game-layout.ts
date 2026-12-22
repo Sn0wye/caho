@@ -3,10 +3,10 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 
-// '3d' is the WebGL table (components/game/table3d), 'table' the 2.5D CSS one.
-export type GameLayout = '3d' | 'table' | 'classic';
+// '3d' is the WebGL table (components/game/table3d), 'classic' the flat page.
+export type GameLayout = '3d' | 'classic';
 
-export const GAME_LAYOUTS: GameLayout[] = ['3d', 'table', 'classic'];
+export const GAME_LAYOUTS: GameLayout[] = ['3d', 'classic'];
 
 const STORAGE_KEY = 'caho:game-layout';
 

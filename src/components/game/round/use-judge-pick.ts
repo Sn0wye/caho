@@ -6,8 +6,8 @@ import { toast } from '@/components/ui/use-toast';
 import { getApiErrorMessage } from '@/utils/game-api';
 import { useGame } from '@/hooks/game';
 
-// The judging phase's answers and the Judge's pick, shared by the classic and
-// table layouts.
+// The judging phase's answers and the Judge's pick, shared by the flat and
+// 3D layouts.
 export function useJudgePick() {
   const { round, isJudge, actions } = useGame();
   const [chosenPlayerId, setChosenPlayerId] = useState<string | null>(null);

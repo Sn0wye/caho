@@ -14,7 +14,7 @@ const showError = (title: string) => (error: unknown) => {
   });
 };
 
-// The lobby's rules and actions, shared by the classic and table layouts.
+// The lobby's rules and actions, shared by the flat and 3D layouts.
 export function useLobby() {
   const { currentPlayer, players, room, actions } = useGame();
   const ready = useMutation({

@@ -1,11 +1,25 @@
 'use client';
 
-import { LobbyActions } from './lobby-actions';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { LobbyInviteButton } from './lobby-invite-button';
 import { LobbyPlayerAvatar } from './lobby-player-avatar';
 import { useLobby } from './use-lobby';
 
 export function Lobby() {
-  const { players, room, readyCount, status } = useLobby();
+  const {
+    players,
+    room,
+    readyCount,
+    status,
+    isPlayerRoomHost,
+    isReady,
+    canStart,
+    toggleReady,
+    isTogglingReady,
+    startGame,
+    isStarting
+  } = useLobby();
 
   return (
     <main className="flex h-[calc(100vh-4rem)] w-full flex-1">
@@ -47,7 +61,33 @@ export function Lobby() {
           <span className="text-zinc-500">{status}</span>
         </div>
 
-        <LobbyActions />
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Button
+            onClick={toggleReady}
+            size="lg"
+            variant={isReady ? 'ghost' : 'default'}
+            disabled={isTogglingReady}
+          >
+            {isReady ? 'Calma aí' : 'Estou pronto'}
+          </Button>
+
+          {isPlayerRoomHost && (
+            <Button
+              onClick={startGame}
+              size="lg"
+              variant="outline"
+              disabled={!canStart || isStarting}
+            >
+              {isStarting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                'Começar jogo para todos!'
+              )}
+            </Button>
+          )}
+
+          <LobbyInviteButton roomCode={room.code} />
+        </div>
 
         {/* BLOB */}
         <div className="pointer-events-none absolute top-1/2 left-1/2 -z-10 aspect-square w-1/3 -translate-x-1/2 -translate-y-1/2 rounded-full blur-[320px] dark:bg-amber-500/20" />

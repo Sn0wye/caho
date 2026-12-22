@@ -10,7 +10,7 @@ const PHASES: DemoPhase[] = ['lobby', 'playing', 'judging', 'finished'];
 // A Room played against bots in the browser, no backend or login needed.
 //   /demo                      lobby, you click through
 //   /demo?auto=1               attract mode: your seat plays itself
-//   /demo?phase=judging&judge=me&bots=5&pick=2&speed=2&layout=table
+//   /demo?phase=judging&judge=me&bots=5&pick=2&speed=2&layout=classic
 export default async function DemoPage({ searchParams }: DemoPageProps) {
   const params = await searchParams;
   const get = (key: string) => {

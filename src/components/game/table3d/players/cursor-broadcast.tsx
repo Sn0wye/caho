@@ -5,8 +5,7 @@ import { useThree } from '@react-three/fiber';
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import type { CursorPosition } from '@/contracts';
 import { useGame } from '@/hooks/game';
-import { isOnTable } from '../../table/table-geometry';
-import { worldToTable } from '../space';
+import { isOnTable, worldToTable } from '../space';
 import { useTable3D } from '../store';
 
 // 20 updates a second; the backend drops moves closer than 30ms apart.
@@ -17,8 +16,7 @@ const FELT = new Plane(new Vector3(0, 1, 0), 0);
 /**
  * Sends this Player's pointer to the others, in table space: the felt point
  * under it, or the cards layer's pin while the pointer is on a Hand card or a
- * lifted answer. Throttled with a trailing send, like the 2.5D table's
- * useCursorBroadcast. Renders nothing.
+ * lifted answer. Throttled with a trailing send. Renders nothing.
  *
  * @example
  * <CursorBroadcast />
