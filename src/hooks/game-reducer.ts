@@ -257,9 +257,13 @@ function selectCard(state: GameState, cardId: string): GameState {
 }
 
 function applyResync(state: GameState, data: RoomResync): GameState {
+  // Offline through a `room.round-start`: its reset never ran here.
+  const isSameRound = state.round?.number === data.round?.roundNumber;
   const synced = replaceHand(
     {
       ...state,
+      selectedCardIds: isSameRound ? state.selectedCardIds : [],
+      playedCards: isSameRound ? state.playedCards : [],
       room: data.room,
       players: data.players,
       round: roundFromSnapshot(data.round)

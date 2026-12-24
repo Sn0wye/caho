@@ -1,3 +1,7 @@
+[test]
+# Unit tests only. The Playwright suite in e2e/ has its own runner.
+root = "src"
+
 # `bun lint` starts from Bun's defaults, which already include the hooks rules.
 # These add the eslint-config-next 15 rules the defaults leave out, and keep as
 # errors the ones they lower to warnings.

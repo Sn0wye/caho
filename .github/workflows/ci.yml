@@ -2,8 +2,8 @@ name: CI
 
 # Vercel already runs `bun install --frozen-lockfile` and `next build` on every
 # PR and on main, but next.config.mjs makes that build skip type errors, and it
-# does not run `bun lint`. This workflow covers those gaps and runs the E2E tests
-# on the result of that build.
+# does not run `bun lint`. This workflow covers those gaps, runs the unit tests,
+# and runs the E2E tests on the result of that build.
 on:
   pull_request:
   push:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   typecheck:
-    name: Typecheck and lint
+    name: Typecheck, lint and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -48,6 +48,11 @@ jobs:
       # Runs even if the typecheck fails, so one push shows both results.
       - run: bun run lint
         if: ${{ !cancelled() }}
+
+      # A step for the same reason: the tests take under a second.
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: bun run test
 
   e2e:
     name: E2E
