@@ -578,7 +578,7 @@ export class DemoRoom {
       const hasPlayed = round?.plays.some(play => play.player.id === id);
       let target: CursorPosition;
       let card: number | null = null;
-      let ease = 0.12;
+      let ease: number;
 
       if (round?.status === 'PLAYING' && !isJudge && !hasPlayed) {
         // Thinking: runs a finger along the Hand.
