@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "bun run build",
+  "installCommand": "npm install -g --prefix /tmp/bun $(node -p 'require(\"./package.json\").packageManager') && PATH=/tmp/bun/bin:$PATH bun install --frozen-lockfile",
+  "buildCommand": "PATH=/tmp/bun/bin:$PATH bun run build",
   "bunVersion": "1.4.x"
 }
