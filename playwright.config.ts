@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// Set to test a deployed build, as CI does with the Vercel deployment of the
-// commit. Unset, the suite runs against the local dev server, started if needed.
+// Set by hand to test a deployed build. Unset, the suite runs against
+// localhost: the production build in CI, the dev server elsewhere.
 const deployedUrl = process.env.E2E_BASE_URL;
 const localUrl = 'http://localhost:3210';
 
@@ -26,8 +26,9 @@ export default defineConfig({
   webServer: deployedUrl
     ? undefined
     : {
-        command: 'bun run dev -p 3210',
+        // CI runs `next build` first, in a step of its own.
+        command: `bun run ${process.env.CI ? 'start' : 'dev'} -p 3210`,
         url: `${localUrl}/login`,
-        reuseExistingServer: true
+        reuseExistingServer: !process.env.CI
       }
 });
