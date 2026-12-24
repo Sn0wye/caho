@@ -2,7 +2,7 @@ name: CI
 
 # Vercel already runs `bun install --frozen-lockfile` and `next build` on every
 # PR and on main, but next.config.mjs makes that build skip type errors. This
-# workflow covers only that gap.
+# workflow checks the types and runs the E2E tests on the result of that build.
 on:
   pull_request:
   push:
@@ -42,3 +42,61 @@ jobs:
           SKIP_ENV_VALIDATION: '1'
 
       - run: bun run typecheck
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+      statuses: read
+    env:
+      # The commit Vercel deploys. A PR's default checkout is its merge with the
+      # base, which could pair newer tests with an older app.
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+
+      # Tests the build Vercel makes anyway instead of building again here. Its
+      # deployments are public, so this needs no secret.
+      - name: Wait for the Vercel deployment
+        timeout-minutes: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until [ -n "$url" ]; do
+            sleep 3
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" \
+              --jq '.statuses[] | select(.context == "Vercel") | .state' || true)
+            case "$state" in
+              failure | error) echo "::error::The Vercel deployment failed"; exit 1 ;;
+            esac
+            id=$(gh api "repos/$GITHUB_REPOSITORY/deployments?sha=$SHA" --jq '.[0].id // empty' || true)
+            [ -n "$id" ] || continue
+            url=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" \
+              --jq 'map(select(.state == "success"))[0].environment_url // empty' || true)
+          done
+          echo "Testing $url"
+          echo "E2E_BASE_URL=$url" >> "$GITHUB_ENV"
+
+      # Uses the Chrome that comes with the runner.
+      - run: bun run test:e2e
+
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
