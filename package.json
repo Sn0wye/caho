@@ -9,7 +9,7 @@
     "lint": "next lint",
     "lint:fix": "next lint --fix",
     "typecheck": "bun check",
-    "test:e2e": "playwright test",
+    "test:e2e": "bun --bun playwright test",
     "clean": "git clean -xdf node_modules"
   },
   "dependencies": {
