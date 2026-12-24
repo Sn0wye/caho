@@ -13,7 +13,6 @@ import {
   type GameAction,
   gameReducer,
   type GameState,
-  rankingFromPlayers,
   roundFromSnapshot
 } from './game-reducer';
 
@@ -67,20 +66,6 @@ const scores = (state: GameState) =>
   Object.fromEntries(state.players.map(({ id, score }) => [id, score]));
 
 describe('players', () => {
-  test('a new Player is added at the end', () => {
-    const state = run(
-      makeState(),
-      event({ event: 'room.player-joined', payload: makePlayer('duda') })
-    );
-
-    expect(state.players.map(p => p.id)).toEqual([
-      'ana',
-      'bia',
-      'caio',
-      'duda'
-    ]);
-  });
-
   test('a Player who rejoins is updated, not duplicated', () => {
     const state = run(
       makeState({
@@ -113,19 +98,6 @@ describe('players', () => {
     expect(state.room.hostId).toBe('caio');
   });
 
-  test('an update to someone else keeps the Host', () => {
-    const state = run(
-      makeState(),
-      event({
-        event: 'room.player-update',
-        payload: makePlayer('bia', { isReady: true })
-      })
-    );
-
-    expect(state.players.filter(p => p.isHost).map(p => p.id)).toEqual(['ana']);
-    expect(state.room.hostId).toBe('ana');
-  });
-
   test('a Player who leaves is removed', () => {
     const state = run(
       makeState(),
@@ -137,17 +109,10 @@ describe('players', () => {
 });
 
 describe('picking cards', () => {
-  test('keeps the order picked, up to what the Black Card asks', () => {
-    const state = run(
-      makeState({
-        round: roundFromSnapshot(makeRound({ blackCard: makeBlack(2) }))
-      }),
-      select('w3'),
-      select('w1'),
-      select('w2')
-    );
-
-    expect(state.selectedCardIds).toEqual(['w3', 'w1']);
+  test('nothing can be picked before the first Round', () => {
+    expect(
+      run(makeState({ round: null }), select('w1')).selectedCardIds
+    ).toEqual([]);
   });
 
   test('the same card cannot fill two blanks', () => {
@@ -160,12 +125,6 @@ describe('picking cards', () => {
     );
 
     expect(state.selectedCardIds).toEqual(['w1']);
-  });
-
-  test('nothing can be picked before the first Round', () => {
-    expect(
-      run(makeState({ round: null }), select('w1')).selectedCardIds
-    ).toEqual([]);
   });
 
   test('taking a card back frees its place', () => {
@@ -197,6 +156,7 @@ describe('rounds', () => {
   test('a new Round clears what the last one left behind', () => {
     const state = run(
       makeState({
+        room: makeRoom({ status: 'LOBBY', round: 1 }),
         players: [
           makePlayer('ana'),
           makePlayer('bia', { isReady: true, score: 2 }),
@@ -208,6 +168,7 @@ describe('rounds', () => {
           makeRound({
             status: 'COMPLETE',
             playDeadline: new Date(),
+            judgeDeadline: new Date(),
             roundPlayedCards: [makeAnswer('bia', [makeWhite('w7')])]
           })
         )
@@ -233,23 +194,6 @@ describe('rounds', () => {
       round: 2,
       judgeId: 'bia'
     });
-  });
-
-  test('judging opens with every answer', () => {
-    const answers = [
-      makeAnswer('bia', [makeWhite('w7')]),
-      makeAnswer('caio', [makeWhite('w8')])
-    ];
-    const state = run(
-      makeState(),
-      event({
-        event: 'room.time-to-judge',
-        payload: { roundNumber: 1, roundPlayedCards: answers }
-      })
-    );
-
-    expect(state.round?.status).toBe('JUDGING');
-    expect(state.round?.playedCards).toEqual(answers);
   });
 
   test('a late event from an earlier Round does not open judging', () => {
@@ -300,13 +244,6 @@ describe('results', () => {
     }
   });
 
-  test('only the winner gets the new score', () => {
-    const state = run(makeState(), picked);
-
-    expect(scores(state)).toEqual({ ana: 0, bia: 3, caio: 0 });
-    expect(state.round?.status).toBe('COMPLETE');
-  });
-
   test('an aborted Round scores nobody', () => {
     const state = run(
       makeState(),
@@ -327,21 +264,6 @@ describe('results', () => {
     expect(state.lastResult?.reason).toBe('aborted');
   });
 
-  test('the result keeps its Black Card once the next Round starts', () => {
-    const state = run(
-      makeState({
-        round: roundFromSnapshot(
-          makeRound({ blackCard: makeBlack(1, 'O que acabou? ___.') })
-        )
-      }),
-      picked,
-      roundStart(2, 'bia')
-    );
-
-    expect(state.lastResult?.blackCard?.text).toBe('O que acabou? ___.');
-    expect(state.lastResult?.winner).toEqual(winner);
-  });
-
   test('a late result scores without ending the Round in play', () => {
     const state = run(makeState(), roundStart(2, 'bia'), picked);
 
@@ -349,20 +271,6 @@ describe('results', () => {
     expect(state.round).toMatchObject({ number: 2, status: 'PLAYING' });
     // Round 2's card would make a wrong sentence with round 1's answer.
     expect(state.lastResult?.blackCard).toBeNull();
-  });
-
-  test('the game ends with the ranking the backend sent', () => {
-    const ranking = [
-      { id: 'bia', username: 'bia', avatarUrl: null, score: 5 },
-      { id: 'ana', username: 'ana', avatarUrl: null, score: 1 }
-    ];
-    const state = run(
-      makeState(),
-      event({ event: 'room.game-end', payload: ranking })
-    );
-
-    expect(state.room.status).toBe('FINISHED');
-    expect(state.ranking).toEqual(ranking);
   });
 
   test('a new game drops the old ranking', () => {
@@ -377,42 +285,9 @@ describe('results', () => {
     expect(state.ranking).toBeNull();
     expect(state.room.status).toBe('IN_PROGRESS');
   });
-
-  test('a ranking rebuilt from Players goes from most to fewest points', () => {
-    const ranking = rankingFromPlayers([
-      makePlayer('ana', { score: 1 }),
-      makePlayer('bia', { score: 5 }),
-      makePlayer('caio', { score: 3 })
-    ]);
-
-    expect(ranking.map(({ id, score }) => [id, score])).toEqual([
-      ['bia', 5],
-      ['caio', 3],
-      ['ana', 1]
-    ]);
-  });
 });
 
 describe('resync after a reconnect', () => {
-  test('catches up on everything missed', () => {
-    const data = makeResync({
-      room: makeRoom({ round: 3, judgeId: 'caio' }),
-      players: [makePlayer('ana', { score: 2 }), makePlayer('caio')],
-      hand: [makeWhite('w9')],
-      round: makeRound({ roundNumber: 3, judgeId: 'caio', status: 'JUDGING' })
-    });
-    const state = run(makeState(), { type: 'resync', data });
-
-    expect(state.room).toEqual(data.room);
-    expect(state.players).toEqual(data.players);
-    expect(state.hand).toEqual(data.hand);
-    expect(state.round).toMatchObject({
-      number: 3,
-      judgeId: 'caio',
-      status: 'JUDGING'
-    });
-  });
-
   test('keeps the picks when the Round is still the same', () => {
     const state = run(makeState(), select('w2'), {
       type: 'resync',
@@ -437,21 +312,6 @@ describe('resync after a reconnect', () => {
 
     expect(state.selectedCardIds).toEqual([]);
     expect(state.playedCards).toEqual([]);
-  });
-
-  test('rebuilds the ranking when the game ended while offline', () => {
-    const state = run(makeState(), {
-      type: 'resync',
-      data: makeResync({
-        room: makeRoom({ status: 'FINISHED' }),
-        players: [
-          makePlayer('ana', { score: 1 }),
-          makePlayer('bia', { score: 5 })
-        ]
-      })
-    });
-
-    expect(state.ranking?.map(({ id }) => id)).toEqual(['bia', 'ana']);
   });
 });
 

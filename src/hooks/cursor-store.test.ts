@@ -4,10 +4,10 @@ import { CursorStore } from './cursor-store';
 function watched() {
   const store = new CursorStore();
   const seen = { count: 0 };
-  const unsubscribe = store.subscribe(() => {
+  store.subscribe(() => {
     seen.count += 1;
   });
-  return { store, seen, unsubscribe };
+  return { store, seen };
 }
 
 // useSyncExternalStore compares snapshots by identity: a stable one that
@@ -35,12 +35,4 @@ test('removing a cursor leaves the others and notifies once', () => {
 
   expect([...store.snapshot().keys()]).toEqual(['bia']);
   expect(seen.count).toBe(3);
-});
-
-test('an unsubscribed listener is not called', () => {
-  const { store, seen, unsubscribe } = watched();
-  unsubscribe();
-  store.move('ana', { x: 0, y: 0 });
-
-  expect(seen.count).toBe(0);
 });

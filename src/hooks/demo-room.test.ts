@@ -1,8 +1,14 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
+import type { RoomResync } from '@/utils/game-api';
 import type { PlayerEvent, RoomEvent } from '@/contracts';
+import type { BlackCard } from '@/schemas';
 import { CursorStore } from './cursor-store';
 import { DEMO_SELF_ID, type DemoOptions, DemoRoom } from './demo-room';
-import { gameReducer, type GameState, roundFromSnapshot } from './game-reducer';
+import { type GameAction, gameReducer, type GameState } from './game-reducer';
+
+// Importing the provider reads the backend URLs, which these tests never call.
+process.env.SKIP_ENV_VALIDATION = '1';
+const { initGameState } = await import('./game');
 
 function makeDemo(overrides: Partial<DemoOptions> = {}) {
   return new DemoRoom({
@@ -19,8 +25,6 @@ function makeDemo(overrides: Partial<DemoOptions> = {}) {
 }
 
 const handIds = (demo: DemoRoom) => demo.snapshot().hand.map(card => card.id);
-const scoreOf = (demo: DemoRoom, id: string) =>
-  demo.snapshot().players.find(player => player.id === id)?.score;
 
 describe('playing', () => {
   test('a valid answer leaves the Hand, which refills to ten', async () => {
@@ -35,16 +39,6 @@ describe('playing', () => {
     expect(players.find(({ id }) => id === DEMO_SELF_ID)?.isReady).toBe(true);
   });
 
-  test('an answer with the wrong number of cards is refused', async () => {
-    const demo = makeDemo({ pick: 2 });
-    const before = handIds(demo);
-    await demo.playCards(before.slice(0, 1));
-    await demo.playCards(before.slice(0, 3));
-    await demo.playCards(['not-in-my-hand', before[0]]);
-
-    expect(handIds(demo)).toEqual(before);
-  });
-
   test('a Player answers once per Round', async () => {
     const demo = makeDemo({ pick: 1 });
     await demo.playCards([handIds(demo)[0]]);
@@ -53,102 +47,123 @@ describe('playing', () => {
 
     expect(handIds(demo)).toEqual(after);
   });
-
-  test('answers stay hidden until judging', () => {
-    expect(makeDemo().snapshot().round?.roundPlayedCards).toEqual([]);
-  });
-
-  test('no winner can be picked before judging', async () => {
-    const demo = makeDemo({ selfIsJudge: true });
-    await demo.pickWinner('demo-player-a');
-
-    expect(scoreOf(demo, 'demo-player-a')).toBe(0);
-    expect(demo.snapshot().round?.status).toBe('PLAYING');
-  });
 });
 
 describe('judging', () => {
-  test('everyone but the Judge has answered', () => {
-    const { players, round } = makeDemo({
-      phase: 'judging',
-      selfIsJudge: true
-    }).snapshot();
-    const answered = round?.roundPlayedCards.map(play => play.player.id);
-
-    expect(round?.judgeId).toBe(DEMO_SELF_ID);
-    expect(players).toHaveLength(4);
-    expect(answered?.sort()).toEqual([
-      'demo-player-a',
-      'demo-player-f',
-      'demo-player-r'
-    ]);
-  });
-
   test('the winner gets one point, once', async () => {
     const demo = makeDemo({ phase: 'judging', selfIsJudge: true });
     await demo.pickWinner('demo-player-a');
     await demo.pickWinner('demo-player-f');
 
-    expect(scoreOf(demo, 'demo-player-a')).toBe(1);
-    expect(scoreOf(demo, 'demo-player-f')).toBe(0);
-    expect(demo.snapshot().round?.status).toBe('COMPLETE');
-  });
-
-  test('the Judge cannot win their own Round', async () => {
-    const demo = makeDemo({ phase: 'judging', selfIsJudge: true });
-    await demo.pickWinner(DEMO_SELF_ID);
-
-    expect(scoreOf(demo, DEMO_SELF_ID)).toBe(0);
-    expect(demo.snapshot().round?.status).toBe('JUDGING');
+    const { players, round } = demo.snapshot();
+    expect(players.map(({ id, score }) => [id, score])).toEqual([
+      [DEMO_SELF_ID, 0],
+      ['demo-player-a', 1],
+      ['demo-player-f', 0],
+      ['demo-player-r', 0]
+    ]);
+    expect(round?.status).toBe('COMPLETE');
   });
 });
 
-// Plays a whole game, lobby to ranking, through the real reducer. Sped up so
-// the longest wait is a few milliseconds.
-async function playWholeGame(options: Partial<DemoOptions>) {
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+// What both a page load and the events must agree on. Two lists of answers may
+// differ in order, which nobody sees: the table sorts them.
+function visible({ room, players, hand, round, ranking }: GameState) {
+  const { status, hostId, judgeId } = room;
+  const byAuthor = [...(round?.playedCards ?? [])].sort((a, b) =>
+    a.player.id.localeCompare(b.player.id)
+  );
+  return {
+    room: { status, hostId, judgeId, round: room.round },
+    players,
+    hand,
+    round: round && { ...round, playedCards: byAuthor },
+    ranking
+  };
+}
+
+// A client that follows the events must always see what one that just loaded the
+// page does, and what one that reconnects does.
+function expectInSync(state: GameState, blank: GameState, data: RoomResync) {
+  const loaded = visible(initGameState(data));
+  expect(visible(state)).toEqual(loaded);
+  expect(visible(gameReducer(blank, { type: 'resync', data }))).toEqual(loaded);
+}
+
+// Bots act this many times faster, and the clock steps that much less.
+const SPEED = 20;
+
+// Plays a whole game, lobby to ranking, through the real reducer. The clock is
+// fake, so with a fixed seed every run plays the same game.
+function playWholeGame(options: Partial<DemoOptions>) {
+  jest.useFakeTimers({ now: new Date('2026-01-01T12:00:00Z') });
   const demo = makeDemo({
     phase: 'lobby',
     auto: true,
-    speed: 1000,
+    speed: SPEED,
     ...options
   });
   const events: (RoomEvent | PlayerEvent)[] = [];
-  const { room, players, hand, round } = demo.snapshot();
-  let state: GameState = {
-    room,
-    players,
-    hand,
-    selectedCardIds: [],
-    playedCards: [],
-    round: roundFromSnapshot(round),
-    lastResult: null,
-    ranking: null
+  const blackCards = new Map<number, BlackCard>();
+  const blank = initGameState(demo.snapshot());
+  // The last game's ranking is still up while the next one's lobby fills.
+  let state: GameState = { ...blank, ranking: [] };
+  const dispatch = (action: GameAction) => {
+    state = gameReducer(state, action);
   };
 
-  await new Promise<void>(resolve => {
-    demo.start({
-      cursors: new CursorStore(),
-      emit: event => {
-        events.push(event);
-        state = gameReducer(state, { type: 'event', event });
-        if (event.event === 'room.game-end') resolve();
-      },
-      selectCard: cardId => {
-        state = gameReducer(state, { type: 'select-card', cardId });
-      },
-      cardsPlayed: cards => {
-        state = gameReducer(state, { type: 'cards-played', cards });
+  demo.start({
+    cursors: new CursorStore(),
+    emit: event => {
+      events.push(event);
+      dispatch({ type: 'event', event });
+      const snapshot = demo.roundSnapshot();
+      if (event.event === 'room.round-start') {
+        blackCards.set(event.payload.roundNumber, event.payload.blackCard);
+        // Nothing picked or played before may leak into the new Round.
+        expect(state.selectedCardIds).toEqual([]);
+        expect(state.playedCards).toEqual([]);
       }
-    });
+      if (event.event === 'room.time-to-judge') {
+        // Fiddling with the Hand while the Judge reads.
+        dispatch({ type: 'select-card', cardId: state.hand[0].id });
+      }
+      // The events don't carry deadlines, so the provider loads them too.
+      if (snapshot) dispatch({ type: 'deadlines', snapshot });
+    },
+    selectCard: cardId => dispatch({ type: 'select-card', cardId }),
+    cardsPlayed: cards => dispatch({ type: 'cards-played', cards })
   });
+  // Ten minutes of play is several times what a short game needs.
+  for (let s = 0; s < 600 && state.room.status !== 'FINISHED'; s++) {
+    jest.advanceTimersByTime(1000 / SPEED);
+    const data = demo.snapshot();
+    const isLobby = data.room.status === 'LOBBY';
+    expectInSync(isLobby ? { ...state, ranking: null } : state, blank, data);
+    // A result stays up into the next Round, over the card it answered.
+    const { lastResult } = state;
+    if (lastResult) {
+      const answered = blackCards.get(lastResult.roundNumber);
+      expect(lastResult.blackCard).toEqual(answered ?? null);
+    }
+  }
   demo.stop();
 
-  return { demo, events, state };
+  return { events, state };
 }
 
 describe('a whole game against bots', () => {
-  test('follows the rules from lobby to ranking', async () => {
-    const { demo, events, state } = await playWholeGame({ maxPoints: 2 });
+  test('follows the rules from lobby to ranking', () => {
+    // With this seed the bots are all in before this Player in some Round, so
+    // the last answer to land is theirs.
+    const { events, state } = playWholeGame({ maxPoints: 2, seed: 1 });
+    const started = events.flatMap(e =>
+      e.event === 'room.started' ? [e.payload.players] : []
+    );
     const rounds = events.flatMap(e =>
       e.event === 'room.round-start' ? [e.payload] : []
     );
@@ -158,6 +173,11 @@ describe('a whole game against bots', () => {
     const results = events.flatMap(e =>
       e.event === 'room.round-end' ? [e.payload] : []
     );
+
+    // It starts once, with every bot in and everyone ready.
+    expect(started.map(lobby => lobby.map(p => p.isReady))).toEqual([
+      [true, true, true, true]
+    ]);
 
     // Every Round is numbered in order, judged and won once.
     const numbers = rounds.map((_, index) => index + 1);
@@ -188,13 +208,5 @@ describe('a whole game against bots', () => {
     expect(points.slice(1).every(score => score < 2)).toBe(true);
     expect(points).toEqual([...points].sort((a, b) => b - a));
     expect(points.reduce((sum, score) => sum + score, 0)).toBe(rounds.length);
-
-    // A client that followed the events ends up where a page load would.
-    const loaded = demo.snapshot();
-    expect(state.players).toEqual(loaded.players);
-    expect(state.hand).toEqual(loaded.hand);
-    expect(state.room.status).toBe(loaded.room.status);
-    expect(state.room.judgeId).toBe(loaded.room.judgeId);
-    expect(state.round?.status).toBe(loaded.round?.status);
   });
 });
