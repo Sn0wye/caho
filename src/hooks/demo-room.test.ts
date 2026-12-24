@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlayerEvent, RoomEvent } from '@/contracts';
 import { CursorStore } from './cursor-store';
-import { DEMO_SELF_ID, DemoRoom, type DemoOptions } from './demo-room';
-import { gameReducer, roundFromSnapshot, type GameState } from './game-reducer';
+import { DEMO_SELF_ID, type DemoOptions, DemoRoom } from './demo-room';
+import { gameReducer, type GameState, roundFromSnapshot } from './game-reducer';
 
 function makeDemo(overrides: Partial<DemoOptions> = {}) {
   return new DemoRoom({

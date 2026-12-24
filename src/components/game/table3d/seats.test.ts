@@ -3,11 +3,11 @@ import { Euler, Vector3 } from 'three';
 import type { RoomPlayer } from '@/schemas';
 import { arrangeSeats, handSlotPosition } from './seats';
 import {
+  type CardPose,
   flatPose,
   heldHandSlot,
   seatPoint,
-  toSeats3D,
-  type CardPose
+  toSeats3D
 } from './space';
 
 // Table space: the centre is (0, 0), +x runs right and +y down the screen,

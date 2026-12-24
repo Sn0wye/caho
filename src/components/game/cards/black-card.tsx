@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/utils/cn';
 import type { BlackCard as BlackCardType, WhiteCard } from '@/schemas';
@@ -10,7 +10,7 @@ import { CardHeader } from './card-header';
 const BLANK = '___';
 
 const blackCardVariants = cva(
-  'flex aspect-card shrink-0 flex-col justify-between gap-2 border border-zinc-950 bg-zinc-950 dark:border-zinc-50',
+  'aspect-card flex shrink-0 flex-col justify-between gap-2 border border-zinc-950 bg-zinc-950 dark:border-zinc-50',
   {
     variants: {
       size: {

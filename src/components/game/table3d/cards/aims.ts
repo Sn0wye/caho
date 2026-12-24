@@ -7,9 +7,9 @@ import {
   CARD_HEIGHT,
   CARD_THICKNESS,
   CARD_WIDTH,
+  type CardPose,
   flatPose,
   heldHandSlot,
-  type CardPose,
   type Seat3D
 } from '../space';
 import type { Aim, FrameContext } from './entity';
@@ -21,9 +21,9 @@ import {
   HERO_SCALE,
   makeTarget,
   propUp,
+  type Target,
   viewExtents,
-  WINNER_SCALE,
-  type Target
+  WINNER_SCALE
 } from './poses';
 
 // Aims: functions that write a card's target for this frame. Static ones copy

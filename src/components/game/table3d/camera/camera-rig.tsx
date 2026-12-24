@@ -20,12 +20,12 @@ import {
   makeRig,
   MAX_POLAR,
   MIN_POLAR,
+  type Rig,
   seatPose,
   smooth,
   stageOffsets,
   topPose,
-  unwrap,
-  type Rig
+  unwrap
 } from './rig';
 import { useCameraControls } from './use-camera-controls';
 

@@ -28,7 +28,7 @@ export function DashboardSidebarItem(props: DashboardSidebarItemProps) {
           className={cn(
             'relative flex w-16 items-center justify-center',
             isActive &&
-              "before:absolute before:left-0 before:top-0 before:h-full before:w-1 before:rounded-r-sm before:bg-zinc-900 before:p-px before:content-[''] hover:cursor-not-allowed dark:before:bg-zinc-200"
+              "before:absolute before:top-0 before:left-0 before:h-full before:w-1 before:rounded-r-sm before:bg-zinc-900 before:p-px before:content-[''] hover:cursor-not-allowed dark:before:bg-zinc-200"
           )}
         >
           <Button

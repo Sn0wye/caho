@@ -29,7 +29,7 @@ export function DashboardUserNav({ user }: Props) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="relative h-8 w-8 select-none rounded-full"
+          className="relative h-8 w-8 rounded-full select-none"
         >
           <Avatar className="h-8 w-8">
             <AvatarImage src={user.avatarUrl ?? undefined} alt="" />
@@ -45,7 +45,7 @@ export function DashboardUserNav({ user }: Props) {
       >
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-2">
-            <p className="text-sm font-medium leading-none">{user.username}</p>
+            <p className="text-sm leading-none font-medium">{user.username}</p>
             <p className="text-muted-foreground text-xs leading-none">
               {user.email}
             </p>

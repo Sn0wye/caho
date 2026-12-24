@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // `speed` only hurries the bots. Phases that wait for this Player never time
 // out, so the tests act on those and never race a bot.

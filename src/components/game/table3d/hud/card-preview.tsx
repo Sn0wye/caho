@@ -5,7 +5,7 @@ import { useGame } from '@/hooks/game';
 import type { WhiteCard } from '@/schemas';
 import { BlackCard } from '../../cards/black-card';
 import { useTable3D } from '../store';
-import { useJudge, type Stage } from '../use-table';
+import { type Stage, useJudge } from '../use-table';
 import { popIn } from './glass';
 
 /**

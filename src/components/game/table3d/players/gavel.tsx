@@ -4,12 +4,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CylinderGeometry,
-  MeshStandardMaterial,
   type Group,
-  type Mesh
+  type Mesh,
+  MeshStandardMaterial
 } from 'three';
 import { merge, painted } from '../merge';
-import { seatPoint, tableToWorld, type Seat3D } from '../space';
+import { type Seat3D, seatPoint, tableToWorld } from '../space';
 import { fx, shadows } from '../store';
 import { GAVEL_HIT, GAVEL_REST, GAVEL_STRIKES } from '../tempo';
 

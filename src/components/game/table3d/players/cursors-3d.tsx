@@ -4,20 +4,20 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CanvasTexture,
-  SRGBColorSpace,
-  Vector3,
   type Group,
-  type Sprite
+  type Sprite,
+  SRGBColorSpace,
+  Vector3
 } from 'three';
 import type { CursorPosition } from '@/contracts';
 import { useGame } from '@/hooks/game';
-import { feltCardAt, type FeltCard } from '../felt-cards';
+import { type FeltCard, feltCardAt } from '../felt-cards';
 import {
   ANSWER_LIFT,
   CARD_THICKNESS,
   heldHandSlot,
-  tableToWorld,
   type Seat3D,
+  tableToWorld,
   type Vec3
 } from '../space';
 import { useAnswerCards, useHandSize, useJudge, useStage } from '../use-table';

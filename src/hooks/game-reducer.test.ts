@@ -10,11 +10,11 @@ import {
   makeWhite
 } from './game-fixtures';
 import {
-  gameReducer,
-  rankingFromPlayers,
-  roundFromSnapshot,
   type GameAction,
-  type GameState
+  gameReducer,
+  type GameState,
+  rankingFromPlayers,
+  roundFromSnapshot
 } from './game-reducer';
 
 function makeState(overrides: Partial<GameState> = {}): GameState {

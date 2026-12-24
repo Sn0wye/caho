@@ -15,5 +15,4 @@ export type CursorPosition = z.infer<typeof cursorPosition>;
 
 // The only messages the client sends on the Room socket.
 export type CursorMessage =
-  | { event: 'cursor.move'; payload: CursorPosition }
-  | { event: 'cursor.hide' };
+  { event: 'cursor.move'; payload: CursorPosition } | { event: 'cursor.hide' };

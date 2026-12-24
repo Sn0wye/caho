@@ -14,8 +14,8 @@ import {
 import {
   FELT_RADIUS,
   FLOOR_Y,
-  TABLE_RADIUS,
   type Seat3D,
+  TABLE_RADIUS,
   type Vec3
 } from '../space';
 import { fx } from '../store';

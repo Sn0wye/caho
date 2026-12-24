@@ -1,15 +1,15 @@
 import {
-  Color,
-  Matrix4,
-  Quaternion,
-  Vector3,
   type Camera,
+  Color,
   type Material,
+  Matrix4,
   type Mesh,
-  type MeshBasicMaterial
+  type MeshBasicMaterial,
+  Quaternion,
+  Vector3
 } from 'three';
 import type { WhiteCard } from '@/schemas';
-import { faceKey, type CardFace, type CardKind, type FaceSpec } from './art';
+import { type CardFace, type CardKind, faceKey, type FaceSpec } from './art';
 import { makeTarget, type Target } from './poses';
 
 // One physical card. It never teleports: each frame it chases the target of
@@ -35,11 +35,7 @@ export type FrameContext = {
 export type Aim = (ctx: FrameContext, out: Target) => void;
 
 export type CardFx =
-  | 'card-deal'
-  | 'card-slide'
-  | 'card-flip'
-  | 'card-hover'
-  | 'card-select';
+  'card-deal' | 'card-slide' | 'card-flip' | 'card-hover' | 'card-select';
 
 // A step starts at `at` (seconds, same clock as FrameContext.now) and holds
 // until the next one. A leaving step flies the card off and shrinks it away.

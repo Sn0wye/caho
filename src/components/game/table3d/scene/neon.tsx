@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo } from 'react';
 import {
+  type BufferGeometry,
   CatmullRomCurve3,
   Color,
   TubeGeometry,
-  Vector3,
-  type BufferGeometry
+  Vector3
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 

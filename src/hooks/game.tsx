@@ -2,40 +2,40 @@
 
 import {
   createContext,
+  type Dispatch,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useReducer,
-  useState,
-  type Dispatch
+  useState
 } from 'react';
 import {
   fetchRoomResync,
   fetchRoundSnapshot,
   pickWinner,
   playCards,
+  type RoomResync,
   startGame,
-  toggleReady,
-  type RoomResync
+  toggleReady
 } from '@/utils/game-api';
 import { ROUND_RESULT_DISPLAY_MS } from '@/constants/room';
 import {
-  isCursorEvent,
   type CursorMessage,
+  isCursorEvent,
   type PlayerEvent,
   type RoomEvent
 } from '@/contracts';
 import type { RoomPlayer, WhiteCard } from '@/schemas';
 import { CursorStore } from './cursor-store';
 import {
-  gameReducer,
-  rankingFromPlayers,
-  roundFromSnapshot,
   type GameAction,
-  type GameState
+  gameReducer,
+  type GameState,
+  rankingFromPlayers,
+  roundFromSnapshot
 } from './game-reducer';
-import { useRoomSockets, type SocketStatus } from './use-room-sockets';
+import { type SocketStatus, useRoomSockets } from './use-room-sockets';
 
 // The commands a Player can send. The real provider posts them to the backend;
 // the demo provider (hooks/demo-game.tsx) answers them locally.

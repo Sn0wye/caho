@@ -3,11 +3,11 @@ import type * as LabelPrimitive from '@radix-ui/react-label';
 import { Slot } from '@radix-ui/react-slot';
 import {
   Controller,
-  FormProvider,
-  useFormContext,
   type ControllerProps,
   type FieldPath,
-  type FieldValues
+  type FieldValues,
+  FormProvider,
+  useFormContext
 } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/utils/cn';
@@ -150,7 +150,7 @@ const FormMessage = ({
   return (
     <p
       id={formMessageId}
-      className={cn('text-sm text-geist-red', className)}
+      className={cn('text-geist-red text-sm', className)}
       {...props}
     >
       {body}

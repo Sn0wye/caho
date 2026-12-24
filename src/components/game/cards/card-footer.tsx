@@ -2,7 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { siteConfig } from 'config/site';
 import { LogoIcon } from '@/components/brand/logo-icon';
 
-const cardFooterVariants = cva('flex items-center font-bold ', {
+const cardFooterVariants = cva('flex items-center font-bold', {
   variants: {
     variant: {
       default: 'text-zinc-800 dark:text-zinc-100',
@@ -10,8 +10,8 @@ const cardFooterVariants = cva('flex items-center font-bold ', {
       blackCard: 'text-zinc-100'
     },
     size: {
-      default: 'text-xs gap-2',
-      lg: 'text-base max-w-[75%] gap-4'
+      default: 'gap-2 text-xs',
+      lg: 'max-w-[75%] gap-4 text-base'
     }
   },
   defaultVariants: {

@@ -14,9 +14,9 @@ const avatarVariants = cva(
         ghost: 'grayscale'
       },
       size: {
-        sm: 'w-8 h-8',
-        default: 'w-10 h-10',
-        lg: 'w-12 h-12'
+        sm: 'h-8 w-8',
+        default: 'h-10 w-10',
+        lg: 'h-12 w-12'
       },
       ring: {
         default: 'ring-none',
@@ -25,7 +25,7 @@ const avatarVariants = cva(
           'ring-2 ring-orange-400 ring-offset-4 ring-offset-zinc-50 dark:ring-offset-zinc-950',
         tealOrange: 'ring-none',
         ghost:
-          'ring-2 ring-zinc-200 dark:ring-zinc-900 ring-offset-4 ring-offset-zinc-50 dark:ring-offset-zinc-950'
+          'ring-2 ring-zinc-200 ring-offset-4 ring-offset-zinc-50 dark:ring-zinc-900 dark:ring-offset-zinc-950'
       }
     },
     defaultVariants: {

@@ -1,7 +1,7 @@
 'use server';
 
 import { authenticate, type AuthResult } from '@/auth/authenticate';
-import { signUpRequest, type SignUpRequest } from '@/contracts';
+import { type SignUpRequest, signUpRequest } from '@/contracts';
 
 export async function registerAction(
   fields: SignUpRequest

@@ -1,20 +1,20 @@
 'use client';
 
 import {
+  type ReactNode,
   useEffect,
   useMemo,
   useReducer,
-  useState,
-  type ReactNode
+  useState
 } from 'react';
 import { ROUND_RESULT_DISPLAY_MS } from '@/constants/room';
 import { CursorStore } from './cursor-store';
-import { DEMO_SELF_ID, DemoRoom, type DemoOptions } from './demo-room';
+import { DEMO_SELF_ID, type DemoOptions, DemoRoom } from './demo-room';
 import {
   deriveGameContext,
+  type GameActions,
   GameContext,
-  initGameState,
-  type GameActions
+  initGameState
 } from './game';
 import { gameReducer } from './game-reducer';
 

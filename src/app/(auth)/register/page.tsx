@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
-import { signUpRequest, type SignUpRequest } from '@/contracts';
+import { type SignUpRequest, signUpRequest } from '@/contracts';
 import { env } from '@/env.mjs';
 import { registerAction } from './register.action';
 
@@ -81,13 +81,13 @@ export default function RegisterPage() {
           </a> */}
           <a
             href={`${env.NEXT_PUBLIC_BACKEND_URL}/auth/github`}
-            className="focus-visible:ring-ring focus-visible:outline-hidden flex h-10 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 font-medium transition-colors hover:bg-zinc-100 focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50 dark:border-zinc-900 dark:bg-zinc-900/10 dark:hover:bg-zinc-900/80"
+            className="focus-visible:ring-ring flex h-10 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 font-medium transition-colors hover:bg-zinc-100 focus-visible:ring-1 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 dark:border-zinc-900 dark:bg-zinc-900/10 dark:hover:bg-zinc-900/80"
           >
             <GithubIcon className="contrast-0 grayscale" />
           </a>
           <a
             href={`${env.NEXT_PUBLIC_BACKEND_URL}/auth/google`}
-            className="focus-visible:ring-ring focus-visible:outline-hidden flex h-10 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 font-medium transition-colors hover:bg-zinc-100 focus-visible:ring-1 disabled:pointer-events-none disabled:opacity-50 dark:border-zinc-900 dark:bg-zinc-900/10 dark:hover:bg-zinc-900/80"
+            className="focus-visible:ring-ring flex h-10 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 font-medium transition-colors hover:bg-zinc-100 focus-visible:ring-1 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50 dark:border-zinc-900 dark:bg-zinc-900/10 dark:hover:bg-zinc-900/80"
           >
             <GoogleIcon className="contrast-0 grayscale" />
           </a>

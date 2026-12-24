@@ -9,7 +9,7 @@ import {
   useSyncExternalStore
 } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { MeshBasicMaterial, type InstancedMesh, type Mesh } from 'three';
+import { type InstancedMesh, type Mesh, MeshBasicMaterial } from 'three';
 import { useGame } from '@/hooks/game';
 import {
   useAnswerCards,
@@ -20,10 +20,10 @@ import {
 } from '../use-table';
 import {
   backMaterial,
+  type CardKind,
   handPrototype,
   makeGlowMaterial,
-  setAnisotropy,
-  type CardKind
+  setAnisotropy
 } from './art';
 import { CardMesh } from './card-mesh';
 import { Decks } from './decks';

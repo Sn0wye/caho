@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, type RefObject } from 'react';
+import { type RefObject, useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { useTable3D } from '../store';
 import {
   bake,
+  type Channel,
   clamp,
   MAX_DIST,
   MAX_POLAR,
   MIN_DIST,
   MIN_POLAR,
   PAN_RADIUS,
-  type Channel,
   type Rig
 } from './rig';
 

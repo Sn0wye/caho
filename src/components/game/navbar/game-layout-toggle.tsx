@@ -9,8 +9,8 @@ import {
 } from '@/components/ui/tooltip';
 import {
   GAME_LAYOUTS,
-  useGameLayout,
-  type GameLayout
+  type GameLayout,
+  useGameLayout
 } from '../use-game-layout';
 
 const LAYOUTS: Record<GameLayout, { label: string; icon: typeof Box }> = {

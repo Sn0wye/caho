@@ -1,7 +1,7 @@
 'use server';
 
 import { authenticate, type AuthResult } from '@/auth/authenticate';
-import { signInRequest, type SignInRequest } from '@/contracts';
+import { type SignInRequest, signInRequest } from '@/contracts';
 
 export async function loginAction(fields: SignInRequest): Promise<AuthResult> {
   const validatedFields = signInRequest.safeParse(fields);
