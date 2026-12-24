@@ -25,15 +25,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Reads the version from `packageManager` in package.json.
+      # Reads the version from `packageManager` in package.json. Neither Bun nor
+      # its packages are cached: restoring them (4-11 s) is slower than
+      # downloading them (about 2 s).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Cache Bun packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          no-cache: true
 
       # tsc checks file hashes, so an older file is safe to start from.
       - name: Cache tsc incremental state
