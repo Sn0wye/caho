@@ -6,8 +6,8 @@ import {
   deckSpot,
   HELD_HAND_DISTANCE,
   HELD_HAND_HEIGHT,
-  trophySpot,
-  type Seat3D
+  type Seat3D,
+  trophySpot
 } from '../space';
 
 export type ToyGroup = 'dice' | 'chips' | 'duck';

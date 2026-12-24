@@ -42,9 +42,9 @@ export function DashboardOptionCard({
     <Wrapper
       {...(as === 'a' ? { href } : {})}
       className={cn(
-        'group relative flex w-full flex-col justify-between gap-6 rounded-md p-6 text-left transition-all hover:-translate-y-2 hover:translate-x-2 hover:shadow-[-8px_8px] hover:shadow-zinc-950',
+        'group relative flex w-full flex-col justify-between gap-6 rounded-md p-6 text-left transition-all hover:translate-x-2 hover:-translate-y-2 hover:shadow-[-8px_8px] hover:shadow-zinc-950',
         'bg-zinc-100',
-        'dark:bg-zinc-900/20 dark:hover:bg-linear-to-br dark:hover:from-zinc-900 dark:hover:via-zinc-900 dark:hover:to-zinc-700 ',
+        'dark:bg-zinc-900/20 dark:hover:bg-linear-to-br dark:hover:from-zinc-900 dark:hover:via-zinc-900 dark:hover:to-zinc-700',
         backgroundColorVariants[bgColor],
         darkShadowVariants[bgColor]
       )}
@@ -60,7 +60,7 @@ export function DashboardOptionCard({
         <h2 className="text-2xl font-semibold text-zinc-500 group-hover:text-zinc-50 dark:text-zinc-300">
           {title}
         </h2>
-        <span className=" text-zinc-400 group-hover:text-zinc-100 dark:text-zinc-500">
+        <span className="text-zinc-400 group-hover:text-zinc-100 dark:text-zinc-500">
           {description}
         </span>
       </header>

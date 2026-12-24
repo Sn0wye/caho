@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 //TODO: SignedIn and SignedOut components
 export function Navbar() {
   return (
-    <nav className="sticky left-0 top-0 flex w-full items-center justify-between border-b py-4 dark:border-b-zinc-900">
+    <nav className="sticky top-0 left-0 flex w-full items-center justify-between border-b py-4 dark:border-b-zinc-900">
       <LogoText />
 
       <div className="flex h-full w-fit items-center gap-4">

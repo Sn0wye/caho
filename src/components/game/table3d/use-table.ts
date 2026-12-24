@@ -4,9 +4,9 @@ import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { useGame } from '@/hooks/game';
 import type { GameRound, RoundResult } from '@/hooks/game-reducer';
 import type { useJudgePick } from '../round/use-judge-pick';
-import { layoutFeltCards, type FeltCard } from './felt-cards';
+import { type FeltCard, layoutFeltCards } from './felt-cards';
 import { arrangeSeats } from './seats';
-import { toSeats3D, type Seat3D } from './space';
+import { type Seat3D, toSeats3D } from './space';
 import { fx } from './store';
 
 // Mirrors the backend's HAND_SIZE (services/room/gameRules.ts).

@@ -1,8 +1,8 @@
 import {
+  type BufferGeometry,
   CanvasTexture,
   Color,
   SRGBColorSpace,
-  type BufferGeometry,
   type Texture
 } from 'three';
 

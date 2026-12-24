@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   BackSide,
+  type Group,
   LatheGeometry,
   MathUtils,
   Vector2,
-  type Group,
   type Vector3
 } from 'three';
 import { FELT_RADIUS } from '../space';

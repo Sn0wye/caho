@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '@/hooks/game';
 import type { RoomPlayer } from '@/schemas';
 import type { Seat3D, Vec3 } from '../space';
-import { useSeats, useStage, type Stage } from '../use-table';
+import { type Stage, useSeats, useStage } from '../use-table';
 import { Confetti } from './confetti';
 import { CursorBroadcast } from './cursor-broadcast';
 import { Cursors3D } from './cursors-3d';

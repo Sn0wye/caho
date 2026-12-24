@@ -11,7 +11,7 @@ export function Noise({ className }: NoiseProps) {
     <Image
       src={noiseImage}
       className={cn(
-        'pointer-events-none absolute left-0 top-0 h-full w-full object-cover mix-blend-overlay',
+        'pointer-events-none absolute top-0 left-0 h-full w-full object-cover mix-blend-overlay',
         className
       )}
       alt=""

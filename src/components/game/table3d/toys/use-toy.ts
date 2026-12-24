@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RapierRigidBody } from '@react-three/rapier';
 import type { Vec3 } from '../space';
-import { useToyWorld, type ToyKind } from './toy-world';
+import { type ToyKind, useToyWorld } from './toy-world';
 
 /**
  * Registers one toy with the toy world: its body ref, its pointer handlers,

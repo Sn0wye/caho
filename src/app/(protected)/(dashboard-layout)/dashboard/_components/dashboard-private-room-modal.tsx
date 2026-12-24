@@ -35,8 +35,8 @@ import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'input-otp';
 import { Lock } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
-  joinRoomRequest,
   type JoinRoomRequest,
+  joinRoomRequest,
   type JoinRoomResponse
 } from '@/contracts';
 import type { ErrorSchema } from '@/schemas';

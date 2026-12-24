@@ -2,17 +2,17 @@
 
 import {
   Component,
+  type ComponentType,
   lazy,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
-  useState,
-  type ComponentType,
-  type MouseEvent,
-  type PointerEvent,
-  type ReactNode
+  useState
 } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { cn } from '@/utils/cn';
@@ -58,13 +58,7 @@ const OPENING_LAYERS: [LayerName, number][] = [
 ];
 
 type LayerName =
-  | 'env'
-  | 'cards'
-  | 'players'
-  | 'camera'
-  | 'toys'
-  | 'hud'
-  | 'sound';
+  'env' | 'cards' | 'players' | 'camera' | 'toys' | 'hud' | 'sound';
 
 /**
  * The WebGL table: one scene for the whole Room, from lobby to podium.

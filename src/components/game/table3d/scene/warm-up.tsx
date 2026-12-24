@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
+  type Camera,
   InstancedMesh,
   Light,
-  type Camera,
   type Object3D,
   type Scene,
   type WebGLRenderer

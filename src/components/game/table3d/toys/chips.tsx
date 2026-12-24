@@ -1,22 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { type RefObject, useEffect, useMemo, useRef } from 'react';
+import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import {
   CylinderGeometry,
   DynamicDrawUsage,
+  type InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
+  type Object3D,
   Sphere,
-  Vector3,
-  type InstancedMesh,
-  type Object3D
+  Vector3
 } from 'three';
 import type { Vec3 } from '../space';
 import type { ToySpot } from './toy-spots';
 import { createChipTexture, mapChipFaces } from './toy-textures';
-import { useToyWorld, type Toy, type ToyWorld } from './toy-world';
+import { type Toy, type ToyWorld, useToyWorld } from './toy-world';
 import { useToy } from './use-toy';
 
 const RADIUS = 0.047;

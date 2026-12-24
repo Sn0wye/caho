@@ -5,7 +5,7 @@ import { Check, ChevronDown, Gavel, WifiOff } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useGame } from '@/hooks/game';
 import { fx } from '../store';
-import { useSeats, type Stage } from '../use-table';
+import { type Stage, useSeats } from '../use-table';
 import { glass } from './glass';
 
 /** Top-left collapsible list of players with seat colour, score and status. */

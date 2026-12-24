@@ -3,10 +3,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
+  type BufferGeometry,
   Color,
   DoubleSide,
   Euler,
   Float32BufferAttribute,
+  type InstancedMesh,
   LatheGeometry,
   Matrix4,
   Object3D,
@@ -14,9 +16,7 @@ import {
   Shape,
   ShapeGeometry,
   Vector2,
-  Vector3,
-  type BufferGeometry,
-  type InstancedMesh
+  Vector3
 } from 'three';
 import { FLOOR_Y } from '../space';
 import { useEnvMap } from './env-map';

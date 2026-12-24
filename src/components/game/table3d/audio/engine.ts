@@ -2,7 +2,7 @@
 // clip, a small dark-room reverb, and voice management. Plain TypeScript.
 import type { FxEvent } from '../store';
 import { pitchJitter, renderEvent } from './recipes';
-import { createVoice, makeNoises, rnd, type Noises } from './synth';
+import { createVoice, makeNoises, type Noises, rnd } from './synth';
 
 const MASTER_VOLUME = 0.9;
 const MAX_VOICES = 28;

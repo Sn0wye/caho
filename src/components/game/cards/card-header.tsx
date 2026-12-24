@@ -6,7 +6,7 @@ const cardHeaderVariants = cva(
   {
     variants: {
       variant: {
-        default: 'dark:text-zinc-100 text-zinc-800',
+        default: 'text-zinc-800 dark:text-zinc-100',
         whiteCard: 'text-zinc-800',
         blackCard: 'text-zinc-100'
       },

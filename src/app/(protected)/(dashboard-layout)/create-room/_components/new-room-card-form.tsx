@@ -29,7 +29,7 @@ import { api } from '@/utils/api';
 import { getApiErrorMessage } from '@/utils/game-api';
 import { useAuth } from '@/auth/client';
 import { NEW_ROOM_FORM } from '@/constants/room';
-import { createRoom, type CreateRoom } from '@/contracts';
+import { type CreateRoom, createRoom } from '@/contracts';
 import type { SanitizedRoom } from '@/schemas';
 
 const formSchema = createRoom;

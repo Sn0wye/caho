@@ -19,7 +19,7 @@ export default async function HomePage() {
           </Badge>
 
           <div className="flex flex-col gap-3">
-            <h1 className="text-3xl font-bold leading-relaxed sm:text-4xl md:text-6xl">
+            <h1 className="text-3xl leading-relaxed font-bold sm:text-4xl md:text-6xl">
               {siteConfig.nameLong}
             </h1>
             <span className="max-w-[70%] text-base leading-10 text-zinc-500 md:text-lg">

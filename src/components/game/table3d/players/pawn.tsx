@@ -9,18 +9,18 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
+  type Group,
+  type InstancedMesh,
   LatheGeometry,
   Matrix4,
+  type Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
   TorusGeometry,
   Vector2,
-  Vector3,
-  type Group,
-  type InstancedMesh,
-  type Mesh
+  Vector3
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { merge, painted } from '../merge';
@@ -32,22 +32,16 @@ import {
   drawMedallion,
   drawNameplate,
   LABEL_PX,
+  type NameplateTag,
   PLATE_CAP_PX,
   PLATE_PAD,
   PLATE_ROW,
-  useFontsReady,
-  type NameplateTag
+  useFontsReady
 } from './labels';
 
 // What a pawn is doing, derived from the game by Players3D.
 export type PawnMood =
-  | 'idle'
-  | 'waiting'
-  | 'ready'
-  | 'thinking'
-  | 'played'
-  | 'winner'
-  | 'champion';
+  'idle' | 'waiting' | 'ready' | 'thinking' | 'played' | 'winner' | 'champion';
 
 export type PawnRole = {
   mood: PawnMood;

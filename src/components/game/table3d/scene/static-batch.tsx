@@ -1,27 +1,27 @@
 'use client';
 
 import {
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
-  type ReactNode
+  useState
 } from 'react';
 import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  type Group,
   InstancedMesh,
+  type Material,
   Matrix3,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshStandardMaterial,
-  Vector3,
-  type Group,
-  type Material,
-  type Texture
+  type Texture,
+  Vector3
 } from 'three';
 import { roomLight } from './lighting';
 

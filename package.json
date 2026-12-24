@@ -10,6 +10,8 @@
     "lint:fix": "bun lint --fix",
     "test": "bun test",
     "typecheck": "bun check",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
     "test:e2e": "bun --bun playwright test",
     "clean": "git clean -xdf node_modules"
   },
@@ -58,20 +60,16 @@
     "zustand": "^5.0.6"
   },
   "devDependencies": {
-    "@ianvs/prettier-plugin-sort-imports": "^4.4.2",
     "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.1.11",
     "@types/cookie": "^1.0.0",
     "@types/node": "^20.19.6",
-    "@types/prettier": "^3.0.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@types/three": "^0.187.0",
     "bun-types": "1.5.0",
     "playwright-core": "^1.65.0",
     "postcss": "^8.5.6",
-    "prettier": "^3.6.2",
-    "prettier-plugin-tailwindcss": "^0.6.14",
     "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3"
   },

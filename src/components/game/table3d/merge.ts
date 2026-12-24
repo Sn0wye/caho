@@ -1,4 +1,4 @@
-import { Color, Float32BufferAttribute, type BufferGeometry } from 'three';
+import { type BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // A prop made of several coloured parts, folded into one geometry: one draw

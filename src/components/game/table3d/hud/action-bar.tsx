@@ -9,7 +9,7 @@ import { useGame } from '@/hooks/game';
 import { useLobby } from '../../lobby/use-lobby';
 import { usePlayCards } from '../../use-play-cards';
 import { fx } from '../store';
-import { useJudge, type Stage } from '../use-table';
+import { type Stage, useJudge } from '../use-table';
 import { glass, lampButton, popIn, quietButton } from './glass';
 
 function Hint({ children }: { children: ReactNode }) {

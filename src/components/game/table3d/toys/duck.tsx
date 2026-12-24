@@ -7,6 +7,7 @@ import {
   RoundCuboidCollider
 } from '@react-three/rapier';
 import {
+  type BufferGeometry,
   Euler,
   LatheGeometry,
   Matrix4,
@@ -14,8 +15,7 @@ import {
   Quaternion,
   SphereGeometry,
   Vector2,
-  Vector3,
-  type BufferGeometry
+  Vector3
 } from 'three';
 import { merge, painted } from '../merge';
 import type { Vec3 } from '../space';

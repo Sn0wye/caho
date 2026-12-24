@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/utils/cn';
 
-const logoSingleCardVariants = cva('fill-current h-fit', {
+const logoSingleCardVariants = cva('h-fit fill-current', {
   variants: {
     size: {
       default: 'w-7',

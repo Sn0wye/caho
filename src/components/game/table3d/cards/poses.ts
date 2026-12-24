@@ -6,12 +6,12 @@ import {
   CARD_HEIGHT,
   CARD_THICKNESS,
   CARD_WIDTH,
+  type CardPose,
   deckSpot,
   flatPose,
+  type Seat3D,
   seatPoint,
-  trophySpot,
-  type CardPose,
-  type Seat3D
+  trophySpot
 } from '../space';
 
 // Where cards go, as springable targets. Pure helpers; the frame loop calls

@@ -176,12 +176,7 @@ export function topPose(
 }
 
 export type StageKind =
-  | 'lobby'
-  | 'dealing'
-  | 'playing'
-  | 'judging'
-  | 'result'
-  | 'finished';
+  'lobby' | 'dealing' | 'playing' | 'judging' | 'result' | 'finished';
 
 /**
  * How a stage nudges the seated framing, as offsets from the base pose

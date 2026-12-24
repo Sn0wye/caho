@@ -25,7 +25,7 @@ export function SettingsThemeSelector() {
 
 export function SettingsThemeSelectorCheckIndicator() {
   return (
-    <div className="absolute bottom-4 right-4 flex items-center justify-center rounded-full bg-geist-orange p-2 text-white">
+    <div className="bg-geist-orange absolute right-4 bottom-4 flex items-center justify-center rounded-full p-2 text-white">
       <Check size={18} />
     </div>
   );
@@ -91,7 +91,7 @@ export function SettingsThemeSelectorButton({
       >
         <div
           className={cn(
-            'absolute bottom-0 right-0 h-2/3 w-4/5 rounded-br-md rounded-tl-md p-4 text-2xl font-medium',
+            'absolute right-0 bottom-0 h-2/3 w-4/5 rounded-tl-md rounded-br-md p-4 text-2xl font-medium',
             themeButtonColorVariants[variant].foreground
           )}
         >

@@ -4,13 +4,13 @@ import { createContext, useContext } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { RapierRigidBody } from '@react-three/rapier';
 import {
+  type Camera,
   Euler,
   Plane,
   Quaternion,
   Raycaster,
   Vector2,
-  Vector3,
-  type Camera
+  Vector3
 } from 'three';
 import { FLOOR_Y, type Vec3 } from '../space';
 import { fx, shadows, useTable3D } from '../store';
