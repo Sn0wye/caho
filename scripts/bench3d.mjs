@@ -90,6 +90,7 @@ function instrument() {
     const isInstanced = name.endsWith('Instanced');
     proto[name] = function (...params) {
       if (!gl) {
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- `this` is the WebGL context
         gl = this;
         ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       }

@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import { cn } from '@/utils/cn';
 
-export interface TextareaProps extends React.ComponentProps<'textarea'> {}
+export type TextareaProps = React.ComponentProps<'textarea'>;
 
 const Textarea = ({ className, ...props }: TextareaProps) => (
   <textarea
