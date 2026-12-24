@@ -1,0 +1,4 @@
+[test]
+# Playwright specs live in e2e/ and have their own runner; `bun test` would pick
+# up their *.spec.ts files too.
+root = "src"
