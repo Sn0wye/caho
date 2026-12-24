@@ -2,7 +2,7 @@ name: CI
 
 # Vercel already runs `bun install --frozen-lockfile` and `next build` on every
 # PR and on main, but next.config.mjs makes that build skip type errors. This
-# workflow covers only that gap.
+# workflow covers that gap and runs the unit tests.
 on:
   pull_request:
   push:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   typecheck:
-    name: Typecheck
+    name: Typecheck and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -42,3 +42,9 @@ jobs:
           SKIP_ENV_VALIDATION: '1'
 
       - run: bun run typecheck
+
+      # A step, not a job: the tests take under a second, a second job's setup 6 s
+      # or more. Runs after a type error too, so one push shows both results.
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: bun run test
