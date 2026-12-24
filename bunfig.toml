@@ -73,3 +73,31 @@ root = "src"
 "jsx-a11y/aria-unsupported-elements" = "warn"
 "jsx-a11y/role-has-required-aria-props" = "warn"
 "jsx-a11y/role-supports-aria-props" = "warn"
+
+[fmt]
+singleQuote = true
+arrowParens = "avoid"
+trailingComma = "none"
+quoteProps = "preserve"
+endOfLine = "auto"
+sortTailwindcss = true
+
+[fmt.sortImports]
+newlinesBetween = false
+groups = [
+  "react",
+  "next",
+  ["builtin", "external"],
+  "components",
+  "utils",
+  "styles",
+  "internal",
+  ["parent", "sibling", "index"]
+]
+customGroups = [
+  { groupName = "react", elementNamePattern = ["react", "react/**"] },
+  { groupName = "next", elementNamePattern = ["next", "next/**"] },
+  { groupName = "components", elementNamePattern = ["@/components/**"] },
+  { groupName = "utils", elementNamePattern = ["@/utils/**"] },
+  { groupName = "styles", elementNamePattern = ["@/styles/**"] }
+]
