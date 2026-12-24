@@ -1,9 +1,9 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Screenshots a page of the local dev server in headless Chrome with WebGL on,
 // optionally driving the pointer first. For eyeballing the 3D table.
 //
-//   node scripts/shot3d.mjs '/demo?phase=playing' /tmp/shot.png
-//   node scripts/shot3d.mjs '/demo?phase=judging&judge=me' /tmp/j.png \
+//   bun scripts/shot3d.mjs '/demo?phase=playing' /tmp/shot.png
+//   bun scripts/shot3d.mjs '/demo?phase=judging&judge=me' /tmp/j.png \
 //     --steps 'wait:3000;move:0.5,0.5;shot:hover;click:0.5,0.5;wait:800;shot:picked'
 //
 // Steps (x, y are fractions of the viewport):

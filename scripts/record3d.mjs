@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Records a video of a page of the local dev server (headless Chrome, WebGL
 // on), optionally driving the pointer with the same steps as shot3d.mjs.
 //
-//   node scripts/record3d.mjs '/demo?auto=1' /tmp/caho-demo --seconds 40
+//   bun scripts/record3d.mjs '/demo?auto=1' /tmp/caho-demo --seconds 40
 //
 // Writes <out>.webm. Flags: --size 1600x900 · --seconds 30 · --steps '…'
 // (steps run while recording; --seconds is the minimum total length).
