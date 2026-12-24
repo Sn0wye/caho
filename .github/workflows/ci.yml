@@ -1,0 +1,44 @@
+name: CI
+
+# Vercel already runs `bun install --frozen-lockfile` and `next build` on every
+# PR and on main, but next.config.mjs makes that build skip type errors. This
+# workflow covers only that gap.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the version from `packageManager` in package.json. Packages are not
+      # cached on purpose: restoring them (4-11 s) is slower than a fresh install
+      # (about 2 s). Caching the Bun binary saves nothing either.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+
+      - run: bun install --frozen-lockfile
+
+      # Writes the git-ignored next-env.d.ts and the route types that
+      # `bun check` needs.
+      - name: Generate Next.js types
+        run: bun --bun next typegen
+        env:
+          SKIP_ENV_VALIDATION: '1'
+
+      - run: bun run typecheck

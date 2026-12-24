@@ -1,9 +1,9 @@
 // Frame cost of the 3D table: CPU ms, GPU ms, draw calls and missed frames,
 // per scene. Hooks WebGL from outside, so it measures any build of the app.
 //
-//   node scripts/bench3d.mjs                      # every scene, uncapped
-//   node scripts/bench3d.mjs --headed             # real window, real vsync
-//   node scripts/bench3d.mjs --only judging --base http://localhost:3211
+//   bun scripts/bench3d.mjs                      # every scene, uncapped
+//   bun scripts/bench3d.mjs --headed             # real window, real vsync
+//   bun scripts/bench3d.mjs --only judging --base http://localhost:3211
 //
 // Flags: --size 1728x1117 · --dpr 2 · --seconds 6 · --only a,b · --json out.json
 //        --base http://localhost:3210 · --headed · --query 'extra=1&x=2'

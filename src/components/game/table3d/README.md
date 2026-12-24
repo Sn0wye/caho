@@ -6,7 +6,7 @@ renders the whole Room in one scene: lobby, rounds, judging, result, podium.
 
 Play it with no backend at `http://localhost:3210/demo` (bots; see
 `src/app/demo/page.tsx` for the query params). Screenshot it with
-`node scripts/shot3d.mjs` (usage in the file header).
+`bun scripts/shot3d.mjs` (usage in the file header).
 
 ## Layers
 
@@ -112,8 +112,8 @@ A frame has 8.3 ms. What keeps the table under it:
 Measure before and after touching any of this:
 
 ```sh
-node scripts/bench3d.mjs              # uncapped, to compare two builds
-node scripts/bench3d.mjs --headed     # a real window: does it hold 120?
+bun scripts/bench3d.mjs              # uncapped, to compare two builds
+bun scripts/bench3d.mjs --headed     # a real window: does it hold 120?
 ```
 
 Use a production build (`bun run build && bun run start -p 3210`): the dev
