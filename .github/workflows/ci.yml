@@ -32,17 +32,10 @@ jobs:
         with:
           no-cache: true
 
-      # tsc checks file hashes, so an older file is safe to start from.
-      - name: Cache tsc incremental state
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tsconfig.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ hashFiles('bun.lock', 'tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-${{ runner.os }}-${{ hashFiles('bun.lock', 'tsconfig.json') }}-
-
       - run: bun install --frozen-lockfile
 
-      # Writes the git-ignored next-env.d.ts and the route types tsc needs.
+      # Writes the git-ignored next-env.d.ts and the route types that
+      # `bun check` needs.
       - name: Generate Next.js types
         run: bun --bun next typegen
         env:

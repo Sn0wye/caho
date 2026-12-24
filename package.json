@@ -8,7 +8,7 @@
     "start": "bun --bun next start",
     "lint": "next lint",
     "lint:fix": "next lint --fix",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "clean": "git clean -xdf node_modules"
   },
   "dependencies": {

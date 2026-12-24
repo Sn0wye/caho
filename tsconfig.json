@@ -7,7 +7,7 @@
     "forceConsistentCasingInFileNames": true,
     "inlineSources": false,
     "isolatedModules": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "preserveWatchOutput": true,
@@ -25,9 +25,12 @@
     "resolveJsonModule": true,
     "strict": false,
     "target": "ESNext",
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "config/*": ["./config/*"],
+      "packs/*": ["./packs/*"],
+      "types": ["./types"],
+      "types/*": ["./types/*"]
     }
   },
   "plugins": [
