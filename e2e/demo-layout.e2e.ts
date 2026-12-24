@@ -25,13 +25,17 @@ test('the layout picked in the navbar survives a reload', async ({ page }) => {
 });
 
 test('the 3D table opens with no console errors', async ({ page }) => {
+  // WebGL runs in software in CI, so draw few pixels and allow for a slow one.
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 800, height: 450 });
   const errors: string[] = [];
   page.on('console', message => {
     if (message.type() === 'error') errors.push(message.text());
   });
   page.on('pageerror', error => errors.push(error.message));
 
-  await page.goto('/demo?phase=playing&judge=me&bots=2');
+  // Stays in this phase until this Player plays, however slow the scene is.
+  await page.goto('/demo?phase=playing&bots=2&pick=1');
 
   const table = page.getByTestId('table-3d');
   await expect(table.locator('canvas')).toBeVisible();
@@ -40,10 +44,10 @@ test('the 3D table opens with no console errors', async ({ page }) => {
   await expect(table.locator('> [aria-hidden]').first()).toHaveCSS(
     'opacity',
     '0',
-    { timeout: 25_000 }
+    { timeout: 40_000 }
   );
   await expect(
-    page.getByRole('heading', { name: 'Você é o juiz desta rodada' })
+    page.getByRole('heading', { name: 'Escolha sua carta' })
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

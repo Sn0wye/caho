@@ -46,7 +46,7 @@ jobs:
   e2e:
     name: E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       deployments: read
@@ -70,7 +70,8 @@ jobs:
       # Tests the build Vercel makes anyway instead of building again here. Its
       # deployments are public, so this needs no secret.
       - name: Wait for the Vercel deployment
-        timeout-minutes: 7
+        # A build takes about a minute, but builds of other branches go first.
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
