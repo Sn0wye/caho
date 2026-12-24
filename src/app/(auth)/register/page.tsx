@@ -1,6 +1,7 @@
 'use client';
 
 import type { ComponentProps } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -145,12 +146,12 @@ export default function RegisterPage() {
           <span className="text-zinc-500 dark:text-zinc-400">
             Já tem uma conta?
           </span>
-          <a
+          <Link
             href="/login"
             className="text-zinc-900 hover:text-zinc-900/80 hover:underline dark:text-zinc-50 dark:hover:text-zinc-50/80"
           >
             Faça login
-          </a>
+          </Link>
         </footer>
       </div>
     </div>

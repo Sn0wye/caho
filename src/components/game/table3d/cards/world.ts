@@ -149,7 +149,7 @@ const cameraInverse = new Matrix4();
 const HAND_LEAVE_DELAY = 0.08;
 const eyeVector = new Vector3();
 const meshRaycast = Mesh.prototype.raycast;
-const noRaycast = (_: Raycaster) => undefined;
+const noRaycast = () => undefined;
 
 // A lifted answer also answers for the spot it rose from. Without that, a
 // pointer near its bottom edge would lose it as it rises, and drop it again.
