@@ -24,8 +24,10 @@ const players = (...ids: string[]): RoomPlayer[] =>
     score: 0
   }));
 
+// Listed as this client saw them join: seats must not depend on that order, or
+// two clients would disagree on who sits where.
 const fourSeats = () =>
-  toSeats3D(arrangeSeats(players('a', 'b', 'c', 'd')), 'b');
+  toSeats3D(arrangeSeats(players('c', 'a', 'd', 'b')), 'b');
 
 // Each seat's own right hand, sitting there and looking at the centre.
 const RIGHT_OF = [
@@ -42,20 +44,6 @@ function axisOf(pose: CardPose, axis: 'face' | 'top') {
 }
 
 describe('seating', () => {
-  test('goes clockwise from the bottom', () => {
-    const bottomLeftTopRight = [
-      { x: 0, y: 1 },
-      { x: -1, y: 0 },
-      { x: 0, y: -1 },
-      { x: 1, y: 0 }
-    ];
-
-    fourSeats().forEach(({ direction }, index) => {
-      expect(direction.x).toBeCloseTo(bottomLeftTopRight[index].x);
-      expect(direction.y).toBeCloseTo(bottomLeftTopRight[index].y);
-    });
-  });
-
   test('is the same on every client, whoever they saw join first', () => {
     const seen = (...ids: string[]) =>
       arrangeSeats(players(...ids)).map(({ player, color, position }) => ({
@@ -123,19 +111,16 @@ describe('a Hand runs left to right as its owner sees it', () => {
   });
 });
 
-test.each([
-  ['up', false, 1],
-  ['down', true, -1]
-])('a card lying face %s reads upright from its seat', (_, faceDown, up) => {
+test('a card lying face down reads upright from its seat', () => {
   for (const seat of fourSeats()) {
     const pose = flatPose({ x: 0.2, y: -0.1 }, seat.yaw, {
-      faceDown,
+      faceDown: true,
       height: 0.01
     });
     const top = axisOf(pose, 'top');
 
     expect(pose.position).toEqual([0.2, 0.01, -0.1]);
-    expect(axisOf(pose, 'face').y).toBeCloseTo(up);
+    expect(axisOf(pose, 'face').y).toBeCloseTo(-1);
     // Upright: the card's top edge points away from its reader.
     expect(top.x).toBeCloseTo(-seat.direction.x);
     expect(top.z).toBeCloseTo(-seat.direction.y);

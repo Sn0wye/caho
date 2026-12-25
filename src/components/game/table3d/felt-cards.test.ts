@@ -27,11 +27,15 @@ describe('answers on the felt', () => {
         });
       }
     }
+    // The gap between two answers is nobody's: a click there picks no winner.
+    expect(feltCardAt(layoutFeltCards(2, 0), { x: 0, y: 0 })).toBeNull();
   });
 
   test('they stay clear of the Hands, which start 0.74 from the centre', () => {
     for (const count of COUNTS) {
-      for (const card of layoutFeltCards(count, 45)) {
+      const cards = layoutFeltCards(count, 45);
+      expect(feltCardAt(cards, { x: 0.74, y: 0 })).toBeNull();
+      for (const card of cards) {
         for (const [u, v] of SPOTS) {
           const { x, y } = pointOnCard(card, u, v);
           expect(Math.hypot(x, y)).toBeLessThan(0.74);
@@ -52,13 +56,5 @@ describe('answers on the felt', () => {
     const [farFirst, , farThird, farFourth] = layoutFeltCards(4, 180);
     expect(farFirst.center.x).toBeGreaterThan(farThird.center.x);
     expect(farFourth.center.y).toBeLessThan(farFirst.center.y);
-  });
-
-  test('the felt around and between them hits nothing', () => {
-    const cards = layoutFeltCards(2, 0);
-
-    expect(feltCardAt(cards, { x: 0, y: 0 })).toBeNull();
-    expect(feltCardAt(cards, { x: 0.9, y: 0 })).toBeNull();
-    expect(feltCardAt([], { x: 0, y: 0 })).toBeNull();
   });
 });

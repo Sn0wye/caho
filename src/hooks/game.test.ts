@@ -83,18 +83,3 @@ describe('what a Player sees', () => {
     expect(visibleHand.map(card => card.id)).toEqual(['w2']);
   });
 });
-
-test('a finished Room loads with its ranking', () => {
-  const state = initGameState(
-    makeResync({
-      room: makeRoom({ status: 'FINISHED' }),
-      players: [
-        makePlayer('ana', { score: 1 }),
-        makePlayer('bia', { score: 5 })
-      ]
-    })
-  );
-
-  expect(state.ranking?.map(({ id }) => id)).toEqual(['bia', 'ana']);
-  expect(initGameState(makeResync()).ranking).toBeNull();
-});

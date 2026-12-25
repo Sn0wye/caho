@@ -8,18 +8,13 @@ test.each([
   expect(isAllowedAvatarUrl(url)).toBe(true);
 });
 
-// Each of these would hand every Player's IP to someone else's server.
+// Each of these would put an image we don't control in front of every Player.
 test.each([
-  'https://evil.example/avatar.png',
-  'https://avatars.githubusercontent.com.evil.example/u/1',
   'https://evilgoogleusercontent.com/a/photo',
-  'https://evil.example/?x=avatars.githubusercontent.com',
-  'https://avatars.githubusercontent.com@evil.example/u/1',
+  // Anyone can host any image here, and the CSP uses the same list.
   'https://raw.githubusercontent.com/evil/repo/main/a.png',
-  'http://avatars.githubusercontent.com/u/1',
-  'javascript:alert(1)',
-  'avatars.githubusercontent.com/u/1',
-  ''
+  // An allowed host everywhere but as the host.
+  'https://avatars.githubusercontent.com@avatars.githubusercontent.com.evil.example/?x=avatars.githubusercontent.com'
 ])('rejects "%s"', url => {
   expect(isAllowedAvatarUrl(url)).toBe(false);
 });

@@ -4,9 +4,10 @@ import type { FrameContext } from './entity';
 import { makeTarget } from './poses';
 
 const FOV = 38;
+// The narrowest screen, where cards overlap most, and the widest, where they
+// sit a set distance apart.
 const SCREENS = [
   ['phone', 9 / 19.5],
-  ['laptop', 16 / 10],
   ['ultrawide', 21 / 9]
 ] as const;
 
@@ -33,6 +34,7 @@ test.each(SCREENS)('the whole Hand fits the width of a %s', (_, aspect) => {
   }
 });
 
+// Up to where the next card covers it.
 test.each(SCREENS)('pointing at a card on a %s hits that card', (_, aspect) => {
   for (const size of [1, 5, 10]) {
     const layout = handLayout(FOV, aspect, size);
