@@ -2,7 +2,7 @@
 
 import { useTransition } from 'react';
 import Link from 'next/link';
-import { Avatar, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
+import { getUsernameInitials } from '@/utils/name';
 import { signOutAction } from '@/actions/sign-out';
 import type { User } from '@/schemas';
 
@@ -29,10 +30,14 @@ export function DashboardUserNav({ user }: Props) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
+          aria-label="Menu da conta"
           className="relative h-8 w-8 rounded-full select-none"
         >
           <Avatar className="h-8 w-8">
             <AvatarImage src={user.avatarUrl ?? undefined} alt="" />
+            <AvatarFallback>
+              {getUsernameInitials(user.username)}
+            </AvatarFallback>
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
