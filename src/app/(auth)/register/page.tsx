@@ -1,7 +1,6 @@
 'use client';
 
 import type { ComponentProps } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -20,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
 import { type SignUpRequest, signUpRequest } from '@/contracts';
 import { env } from '@/env.mjs';
+import { AuthLink, getPathAfterAuth } from '../room-invite';
 import { registerAction } from './register.action';
 
 export default function RegisterPage() {
@@ -44,7 +44,7 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push('/dashboard');
+      router.push(getPathAfterAuth(window.location.search));
     },
     // The action itself only rejects when the request to Next fails.
     onError: () => {
@@ -146,12 +146,12 @@ export default function RegisterPage() {
           <span className="text-zinc-500 dark:text-zinc-400">
             Já tem uma conta?
           </span>
-          <Link
+          <AuthLink
             href="/login"
             className="text-zinc-900 hover:text-zinc-900/80 hover:underline dark:text-zinc-50 dark:hover:text-zinc-50/80"
           >
             Faça login
-          </Link>
+          </AuthLink>
         </footer>
       </div>
     </div>
