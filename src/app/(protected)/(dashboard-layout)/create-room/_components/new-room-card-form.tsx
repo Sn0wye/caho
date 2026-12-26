@@ -27,10 +27,9 @@ import {
 import { toast } from '@/components/ui/use-toast';
 import { api } from '@/utils/api';
 import { getApiErrorMessage } from '@/utils/game-api';
-import { useAuth } from '@/auth/client';
 import { NEW_ROOM_FORM } from '@/constants/room';
 import { type CreateRoom, createRoom } from '@/contracts';
-import type { SanitizedRoom } from '@/schemas';
+import type { SanitizedRoom, User } from '@/schemas';
 
 const formSchema = createRoom;
 
@@ -42,8 +41,11 @@ const createRoomMutation = async (data: CreateRoom) => {
   return room;
 };
 
-// TODO: client component hook for getting user
-export const NewRoomCardForm = () => {
+type NewRoomCardFormProps = {
+  user: User | null;
+};
+
+export const NewRoomCardForm = ({ user }: NewRoomCardFormProps) => {
   const { mutate, isPending } = useMutation({
     mutationFn: createRoomMutation
   });
@@ -57,7 +59,6 @@ export const NewRoomCardForm = () => {
     }
   });
 
-  const { user } = useAuth();
   const router = useRouter();
 
   const onSubmit = async (values: FormSchema) => {

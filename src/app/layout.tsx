@@ -1,5 +1,4 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { AuthServerProvider } from '@/auth/server';
 import '@/styles/globals.css';
 import type { PropsWithChildren } from 'react';
 import type { Metadata } from 'next';
@@ -31,11 +30,9 @@ export default function RootLayout({ children }: PropsWithChildren) {
           fontMono.variable
         )}
       >
-        <AuthServerProvider>
-          <TooltipProvider>
-            <Providers>{children}</Providers>
-          </TooltipProvider>
-        </AuthServerProvider>
+        <TooltipProvider>
+          <Providers>{children}</Providers>
+        </TooltipProvider>
       </body>
     </html>
   );
