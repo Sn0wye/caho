@@ -1,20 +1,12 @@
-import type { PropsWithChildren } from 'react';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
+import { isAxiosError } from 'axios';
 import { api } from '@/utils/server/api';
 import type { User } from '@/schemas';
 import 'server-only';
-import { AuthClientProvider } from './client';
 
-// Only the user reaches the client. The session cookie is httpOnly and the
-// browser sends it to the backend on its own; passing its value as a prop
-// would serialize it into every page's RSC payload, readable by any script.
-export async function AuthServerProvider({ children }: PropsWithChildren) {
-  const user = await getUser();
-
-  return <AuthClientProvider user={user}>{children}</AuthClientProvider>;
-}
-
+// Null means "not signed in", and callers send the player to the login form.
+// Any other failure throws, so an outage never looks like a sign-out.
 export const getUser = cache(async (): Promise<User | null> => {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get('auth_session');
@@ -28,7 +20,16 @@ export const getUser = cache(async (): Promise<User | null> => {
     const { data } = await api.get<User>('/auth/profile');
 
     return data;
-  } catch {
-    return null;
+  } catch (error) {
+    if (!isAxiosError(error)) throw error;
+
+    // The backend's answer for an expired or unknown session.
+    if (error.response?.status === 401) return null;
+
+    // A new error without `cause`: Next logs what is thrown here, and the axios
+    // error holds the session token and the proxy secret.
+    throw new Error(
+      `GET /auth/profile failed: ${error.response?.status ?? error.code}`
+    );
   }
 });

@@ -1,15 +1,14 @@
 import { Home, Plus, Search } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { getUser } from '@/auth/server';
-import type { User } from '@/schemas';
 import { DashboardPageHeader } from '../_components/dashboard-page-header';
 import { DashboardBanner } from './_components/dashboard-banner';
 import { DashboardOptionCard } from './_components/dashboard-option-card';
 import { DashboardPrivateRoomModal } from './_components/dashboard-private-room-modal';
 
 export default async function DashboardPage() {
-  const user = (await getUser()) as User;
-  const name = user.username;
+  // Renders alongside the layout that redirects, so the user may be null here.
+  const name = (await getUser())?.username;
 
   return (
     <section className="flex w-full max-w-6xl flex-col gap-8">

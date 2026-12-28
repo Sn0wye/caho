@@ -21,9 +21,9 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
 import { api } from '@/utils/api';
 import { getApiErrorMessage } from '@/utils/game-api';
-import { useAuth } from '@/auth/client';
 import { isAllowedAvatarUrl } from '@/constants/avatar-hosts.mjs';
 import type { UpdateProfileRequest, UpdateProfileResponse } from '@/contracts';
+import type { User } from '@/schemas';
 
 // Inputs always hold strings; empty ones become null on submit.
 const profileFormSchema = z.object({
@@ -59,9 +59,12 @@ async function updateProfile(values: ProfileFormValues) {
   return data;
 }
 
-export function SettingsProfileForm() {
+type SettingsProfileFormProps = {
+  user: User | null;
+};
+
+export function SettingsProfileForm({ user }: SettingsProfileFormProps) {
   const router = useRouter();
-  const { user } = useAuth();
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
@@ -82,7 +85,7 @@ export function SettingsProfileForm() {
         username: updated.username
       });
       toast({ title: 'Perfil atualizado' });
-      // The user comes from the server layout; refresh so nav and avatar match.
+      // The user comes from the server; refresh so nav and avatar match.
       router.refresh();
     },
     onError: error => {
