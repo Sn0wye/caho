@@ -47,7 +47,7 @@ export default function LoginPage() {
       router.push('/dashboard');
       toast({
         variant: 'default',
-        title: `Bem-vindo, ${result.user.username}!`,
+        title: `Bem-vindo, ${result.username}!`,
         description: 'Você foi autenticado com sucesso!'
       });
     },
