@@ -60,7 +60,7 @@ export default async function GamePage({ params }: GamePageProps) {
   const user = await getUser();
 
   if (!user) {
-    redirect('/login');
+    redirect(`/login?room=${roomCode}`);
   }
 
   const room = await getRoom(roomCode);

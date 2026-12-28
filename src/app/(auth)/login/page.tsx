@@ -1,7 +1,6 @@
 'use client';
 
 import type { ComponentProps } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
@@ -20,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
 import { type SignInRequest, signInRequest } from '@/contracts';
 import { env } from '@/env.mjs';
+import { AuthLink, getPathAfterAuth } from '../room-invite';
 import { loginAction } from './login.action';
 
 export default function LoginPage() {
@@ -44,7 +44,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push('/dashboard');
+      router.push(getPathAfterAuth(window.location.search));
       toast({
         variant: 'default',
         title: `Bem-vindo, ${result.username}!`,
@@ -151,12 +151,12 @@ export default function LoginPage() {
           <span className="text-zinc-500 dark:text-zinc-400">
             Não possui uma conta?
           </span>
-          <Link
+          <AuthLink
             href="/register"
             className="text-zinc-900 hover:text-zinc-900/80 hover:underline dark:text-zinc-50 dark:hover:text-zinc-50/80"
           >
             Registre-se
-          </Link>
+          </AuthLink>
         </footer>
       </div>
     </div>
